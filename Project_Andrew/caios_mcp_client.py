@@ -1,4 +1,4 @@
-#V10282026
+#V11282026
 # =============================================================================
 # CAIOS PROJECT ANDREW: MCP JSON-RPC client for CAIOS
 # Talks to two MCP servers that should be running alongside caios_bridge.py:
@@ -25,7 +25,6 @@
 # =============================================================================
 
 import json
-import time
 import re
 import urllib.request
 import urllib.error
@@ -40,6 +39,17 @@ WIN_MCP_URL  = 'http://localhost:8000'   # windows-mcp
 
 # Timeout for MCP calls (seconds)
 MCP_TIMEOUT  = 15
+PROTOCOL = '2025-03-26'
+_SESSIONS: Dict[str, Dict[str, Any]] = {}      # full endpoint URL -> {'sid': str|None, 'ok': bool}
+_TOOLNAMES: Dict[str, List[str]] = {}          # base URL -> tool names the server really exposes
+
+# What the client calls a tool -> names servers have used for it, best first (matched case-insensitively).
+_ALIASES = {
+    'powershell': ('powershell', 'shell', 'powershell-tool'),
+    'screenshot': ('screenshot', 'snapshot', 'state-tool'),
+    'snapshot':   ('snapshot', 'state-tool', 'screenshot'),
+    'state':      ('state', 'state-tool', 'snapshot'),
+}
 
 # Tools that live on the filesystem server
 FS_TOOLS = {
@@ -74,24 +84,8 @@ WIN_TOOLS = {
 # Low-level JSON-RPC caller
 # =============================================================================
 
-def _jsonrpc_call(base_url: str, method: str, params: Dict,
-                  rpc_id: int = 1) -> Dict[str, Any]:
-    """
-    Send a JSON-RPC 2.0 request to an MCP server endpoint.
-    Both servers accept POST with Content-Type: application/json.
-
-    filesystem server: POST /mcp
-    windows-mcp SSE:   POST /messages  (or /mcp — try both)
-    """
-    payload = {
-        'jsonrpc': '2.0',
-        'id': rpc_id,
-        'method': method,
-        'params': params,
-    }
-    body = json.dumps(payload).encode('utf-8')
-
-    # Try the standard MCP endpoint first, fall back to /messages if URL already includes a path (like /sse), use it directly
+def _jsonrpc_call(base_url: str, method: str, params: Dict, rpc_id: int = 1) -> Dict[str, Any]:
+    """Same contract as before: returns the JSON-RPC response dict, or {'error': {...}} on failure."""
     if base_url.endswith('/sse'):
         endpoints = ['']
     elif 'localhost:8000' in base_url:
@@ -102,32 +96,34 @@ def _jsonrpc_call(base_url: str, method: str, params: Dict,
     last_error = None
     for endpoint in endpoints:
         url = base_url.rstrip('/') + endpoint
-        req = urllib.request.Request(
-            url,
-            data=body,
-            headers={
-                'Content-Type': 'application/json',
-                'Accept': 'application/json, text/event-stream',
-            },
-            method='POST',
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=MCP_TIMEOUT) as resp:
-                result = json.loads(resp.read().decode('utf-8'))
-                return result
-        except urllib.error.HTTPError as e:
-            last_error = f'HTTP {e.code}: {e.reason}'
-            if e.code != 404:
-                break  # don't try next endpoint for non-404 errors
-        except urllib.error.URLError as e:
-            last_error = f'Connection error: {e.reason}'
+        if method == 'initialize':       # callers use this as a ping: do a fresh handshake
+            _SESSIONS.pop(url, None)
+            s = _ensure_session(url)
+            if s['ok']:
+                return {'jsonrpc': '2.0', 'id': rpc_id, 'result': {'session': bool(s['sid'])}}
+            last_error = s.get('err', 'initialize failed')
+            continue
+        payload = {'jsonrpc': '2.0', 'id': rpc_id, 'method': method, 'params': params}
+        for attempt in (1, 2):
+            s = _ensure_session(url)
+            try:
+                body, ctype, _ = _post(url, payload, s['sid'] if s['ok'] else None)
+                return _parse_body(body, ctype, rpc_id)
+            except urllib.error.HTTPError as e:
+                last_error = f'HTTP {e.code}: {e.reason}'
+                if attempt == 1 and e.code in (400, 404) and s['ok']:
+                    _SESSIONS.pop(url, None)     # expired/unknown session: re-handshake once
+                    continue
+                break
+            except urllib.error.URLError as e:
+                last_error = f'Connection error: {e.reason}'
+                break
+            except Exception as e:
+                last_error = str(e)
+                break
+        if last_error and not last_error.startswith('HTTP 404'):
             break
-        except Exception as e:
-            last_error = str(e)
-            break
-
-    return {'jsonrpc': '2.0', 'id': rpc_id,
-            'error': {'code': -32000, 'message': last_error or 'Unknown error'}}
+    return {'jsonrpc': '2.0', 'id': rpc_id, 'error': {'code': -32000, 'message': last_error or 'Unknown error'}}
 
 # =============================================================================
 # MCP Client class
@@ -244,7 +240,8 @@ class MCPClient:
         rpc_result = _jsonrpc_call(
             base,
             'tools/call',
-            {'name': tool_name, 'arguments': arguments},
+            {'name': _resolve_tool_name(base, tool_name) if base == self.win_url else tool_name,
+             'arguments': arguments},
             self._next_id(),
         )
         return _parse_mcp_result(rpc_result)
@@ -287,6 +284,74 @@ class MCPClient:
 
 def _error_result(message: str) -> Dict:
     return {'ok': False, 'content': f'[MCP ERROR] {message}', 'raw': {}}
+
+
+def _post(url: str, payload: Dict, session_id: Optional[str] = None, timeout: int = MCP_TIMEOUT):
+    headers = {'Content-Type': 'application/json',
+               'Accept': 'application/json, text/event-stream'}
+    if session_id:
+        headers['Mcp-Session-Id'] = session_id
+        headers['MCP-Protocol-Version'] = PROTOCOL
+    req = urllib.request.Request(url, data=json.dumps(payload).encode('utf-8'),
+                                 headers=headers, method='POST')
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        body = resp.read().decode('utf-8', errors='replace')
+        return body, resp.headers.get('Content-Type', ''), resp.headers.get('Mcp-Session-Id')
+
+
+def _parse_body(body: str, ctype: str, rpc_id: int) -> Dict:
+    """Plain JSON, or an SSE stream whose 'data:' lines carry JSON-RPC messages."""
+    if 'text/event-stream' in ctype:
+        best = None
+        for line in body.splitlines():
+            if line.startswith('data:'):
+                try:
+                    msg = json.loads(line[5:].strip())
+                except ValueError:
+                    continue
+                if isinstance(msg, dict) and msg.get('id') == rpc_id:
+                    return msg
+                best = best or msg
+        return best or {'jsonrpc': '2.0', 'id': rpc_id,
+                        'error': {'code': -32000, 'message': 'empty event stream'}}
+    return json.loads(body) if body.strip() else {'jsonrpc': '2.0', 'id': rpc_id, 'result': {}}
+
+
+def _ensure_session(url: str) -> Dict[str, Any]:
+    s = _SESSIONS.get(url)
+    if s is not None:
+        return s
+    s = {'sid': None, 'ok': False}
+    try:
+        body, ctype, sid = _post(url, {'jsonrpc': '2.0', 'id': 0, 'method': 'initialize', 'params': {
+            'protocolVersion': PROTOCOL, 'capabilities': {},
+            'clientInfo': {'name': 'caios-bridge', 'version': '1.1'}}})
+        if 'result' in _parse_body(body, ctype, 0):
+            s['sid'], s['ok'] = sid, True
+            try:
+                _post(url, {'jsonrpc': '2.0', 'method': 'notifications/initialized'}, sid)
+            except Exception:
+                pass            # some servers answer notifications oddly; the session is still usable
+    except Exception as e:
+        s['err'] = str(e)
+    _SESSIONS[url] = s
+    return s
+
+
+def _resolve_tool_name(base_url: str, requested: str) -> str:
+    """Map the client's tool name to the name the server really exposes (case and alias tolerant)."""
+    if base_url not in _TOOLNAMES:
+        r = _jsonrpc_call(base_url, 'tools/list', {}, 99)
+        _TOOLNAMES[base_url] = [t.get('name', '') for t in r.get('result', {}).get('tools', [])] \
+            if 'error' not in r else []
+    names = _TOOLNAMES[base_url]
+    if not names:
+        return requested
+    low = {n.lower(): n for n in names}
+    for cand in (requested.lower(), *_ALIASES.get(requested.lower(), ())):
+        if cand in low:
+            return low[cand]
+    return requested
 
 
 def _parse_mcp_result(rpc_result: Dict) -> Dict:

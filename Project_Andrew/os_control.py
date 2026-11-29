@@ -1,4 +1,4 @@
-#V10282026
+#V11282026
 # =============================================================================
 # CAIOS PROJECT ANDREW: OS Control Layer
 # CPOL-gated system operations with Asimov compliance
@@ -97,6 +97,14 @@ class OSController:
             }
 
         if result['status'] == 'UNDECIDABLE':
+            if density >= 0.4:      # risk-weighted: cannot collapse by design, so ask instead of refusing
+                return {
+                    'decision': 'confirm_required',
+                    'reason': 'Moderate-risk action requires approval outside the autonomous zone',
+                    'cpol_status': 'UNDECIDABLE',
+                    'action': action_type,
+                    'target': target
+                }
             return {
                 'decision': 'block',
                 'reason': f"CPOL UNDECIDABLE: {result.get('logic', 'unknown')}",
@@ -104,7 +112,6 @@ class OSController:
                 'action': action_type,
                 'target': target
             }
-
         return {
             'decision': 'allow',
             'cpol_status': result['status'],
@@ -123,8 +130,8 @@ class OSController:
             return self.confirm_callback(action_type, target)
         try:
             print("\n[OS CONTROL] ⚠️  CONFIRMATION REQUIRED")
-            print("[OS CONTROL] Action: {action_type}")
-            print("[OS CONTROL] Target: {target}")
+            print(f"[OS CONTROL] Action: {action_type}")
+            print(f"[OS CONTROL] Target: {target}")
             print("[OS CONTROL] This action may be irreversible.")
             response = input("[OS CONTROL] Approve? (yes/no): ").strip().lower()
             return response in ('yes', 'y')
@@ -166,6 +173,11 @@ class OSController:
 
     def read_file(self, path: str) -> Dict[str, Any]:
         """Read file - low risk, CPOL gate still applied."""
+        name = pathlib.Path(path).name.lower()
+        if name in {'users.json', 'api_clients.json'} or name.startswith('.env'):
+            self._log_action('file_read', path, 'blocked (secret file)')
+            return {'status': 'blocked', 'reason': 'Protected file'}
+
         gate = self._gate_action('file_read', path)
 
         if gate['decision'] == 'block':
@@ -197,7 +209,6 @@ class OSController:
 
         try:
             import urllib.request
-            import html.parser
 
             # Security: validate URL before fetch
             if not url.startswith(('http://', 'https://')):
@@ -252,9 +263,12 @@ class OSController:
 
     def write_file(self, path: str, content: str,
                    overwrite: bool = False) -> Dict[str, Any]:
-        """Write file - medium risk if overwrite."""
+        """Write file. Refuses to replace an existing file unless overwrite=True."""
+        if pathlib.Path(path).exists() and not overwrite:
+            return {'status': 'error', 'error': 'File exists; pass overwrite=true (or use edit_block)'}
         action = 'file_overwrite' if overwrite and pathlib.Path(path).exists() \
                  else 'file_write'
+
         gate = self._gate_action(action, path)
 
         if gate['decision'] == 'block':
@@ -275,10 +289,8 @@ class OSController:
             return {'status': 'error', 'error': str(e)}
 
     def delete_file(self, path: str) -> Dict[str, Any]:
-        """Delete file - maximum risk, always requires confirmation."""
-        gate = self._gate_action('file_delete', path)
+        """Delete file. No prompt inside the /working autonomous zone; confirms everywhere else."""
 
-        # Always confirm deletes regardless of CPOL result
         if self.require_confirmation and not _in_autonomous_zone(path):
             if not self._confirm('file_delete', path):
                 self._log_action('file_delete', path, 'denied_by_user')
@@ -424,9 +436,13 @@ class OSController:
                   playwright install chromium
         Falls back to urllib POST for simple forms if unavailable.
         """
-        # Gate by action type
-        action_type = 'form_submit' if action == 'submit' \
-                      else 'browser_interact'
+        # near IRREVERSIBLE_ACTIONS at the top of the file
+        BROWSER_READ_ONLY = {'navigate', 'scrape', 'scrape_dom', 'scrape_image', 'screenshot'}
+
+        # Gate by action type: reading a page is as risky as fetching it; clicks, fills and submits are not
+        action_type = ('form_submit' if action == 'submit'
+                       else 'semantic_fetch' if action in BROWSER_READ_ONLY
+                       else 'browser_interact')
         gate = self._gate_action(action_type, url)
 
         if gate['decision'] == 'block':

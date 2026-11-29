@@ -1,4 +1,4 @@
-#V11182026
+#V11282026
 # =============================================================================
 # CAIOS PROJECT ANDREW: Hardened Orchestrator
 # This acts as the central nervous system connecting everything
@@ -1600,6 +1600,8 @@ def system_step(user_input: str, prompt_complexity: str = "low",
                     f"only what's relevant, do not reproduce verbatim]\n"
                     f"{dispatch_result['output']}\n"
                     f"[END TOOL RESULTS]\n\n"
+                    f"If any tool result says failed, denied, blocked, unavailable or error, say exactly that. "
+                    f"Never state file contents, sizes, dates or paths that do not appear in the tool results.\n\n"
                     f"Using the above, write your final response to the "
                     f"user's original request:\n{user_input}"
                 )

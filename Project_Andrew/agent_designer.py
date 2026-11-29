@@ -1,4 +1,4 @@
-#V10282026
+#V11272026
 # =============================================================================
 # CAIOS PROJECT ANDREW: Agent Designer Plugin (KB-Integrated)
 # Logs discoveries and checks knowledge base before creating specialists
@@ -197,7 +197,7 @@ def design_agent(
 
     if "epistemic gap" in goal.lower():
         print("[AGENT DESIGNER] PHASE 2 — Designing specialist to fill epistemic gap")
-        print("[AGENT DESIGNER] Domain: {domain} | Tier: {node_tier}")
+        print(f"[AGENT DESIGNER] Domain: {domain} | Tier: {node_tier}")
 
         # Check if we already have knowledge for this domain
         coverage = kb.check_domain_coverage(domain)
@@ -622,7 +622,7 @@ if __name__ == "__main__":
     result5 = design_agent(
         goal="Create a web scraping assistant",
         traits={'intelligence': 0.8, 'caution': 0.9},
-        tools=['web_search', 'browse_page' 'code_execution', 'memory',  'windows_mcp'],
+        tools=['web_search', 'browse_page', 'code_execution', 'memory',  'windows_mcp'],
         shared_memory=shared_mem
     )
     print(f"Status: {result5['status']}")

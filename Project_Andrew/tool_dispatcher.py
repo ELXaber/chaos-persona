@@ -1,4 +1,4 @@
-#V11182026
+#V11282026
 # =============================================================================
 # CAIOS PROJECT ANDREW: Tool Dispatcher
 # Intercepts LLM output for structured tool calls and routes them to the
@@ -38,6 +38,9 @@
 import re
 import os
 import json
+import difflib
+import itertools
+import pathlib
 from typing import Dict, Any, List, Tuple
 from datetime import datetime, timezone
 
@@ -54,34 +57,116 @@ except ImportError:
 # =============================================================================
 
 # Matches: [TOOL:tool_name ...] robustly, allowing any characters inside before the closing bracket
-TOOL_TAG_PATTERN = re.compile(
-    r'\[TOOL:(\w+)([^\]]*)\]',
-    re.IGNORECASE
-)
+TOOL_TAG_PATTERN = re.compile(r'\[TOOL:(\w+)([^\]]*)\]', re.IGNORECASE)
 
 # Matches key="value", key='value', or key=value pairs inside the tag
 ATTR_PATTERN = re.compile(r'(\w+)=(?:"([^"]*)"|\'([^\']*)\'|([^\s\\]+))')
 
+# Matches [TOOL:write_block ...] or [TOOL:edit_block ...] with optional attributes and content until [/TOOL]
+BLOCK_PATTERN = re.compile(r'\[TOOL:(write_block|edit_block)([^\]]*)\]\r?\n?(.*?)(?:\[/TOOL\]|\Z)',
+                           re.DOTALL | re.IGNORECASE)
+SR_PATTERN = re.compile(r'<<<<<<< SEARCH\r?\n(.*?)\r?\n=======\r?\n(.*?)\r?\n?>>>>>>> REPLACE', re.DOTALL)
+SECRET_FILENAMES = {'users.json', 'api_clients.json', '.env'}
+
+
+def _parse_attrs(raw: str) -> Dict[str, str]:
+    attrs = {}
+    for item in ATTR_PATTERN.finditer(raw):
+        attrs[item.group(1)] = item.group(2) or item.group(3) or item.group(4) or ''
+    return attrs
+
+
 def parse_tool_tags(text: str) -> List[Tuple[str, Dict[str, str], str]]:
-    """
-    Find all tool tags in text with robust attribute extraction.
-    Returns list of (tool_name, attrs_dict, full_match_string)
-    """
-    results = []
-    for match in TOOL_TAG_PATTERN.finditer(text):
-        tool_name = match.group(1).lower()
-        attrs_raw = match.group(2)
+    """Replaces the existing parse_tool_tags. Block tools carry their body in attrs['_body'];
+    tags that appear INSIDE a block body (e.g. when the model writes tool_dispatcher.py) are not executed."""
+    found = []   # (start, tool, attrs, full_match)
+    spans = []
+    for m in BLOCK_PATTERN.finditer(text):
+        attrs = _parse_attrs(m.group(2))
+        attrs['_body'] = m.group(3)
+        found.append((m.start(), m.group(1).lower(), attrs, m.group(0)))
+        spans.append((m.start(), m.end()))
+    for m in TOOL_TAG_PATTERN.finditer(text):
+        if any(a <= m.start() < b for a, b in spans):
+            continue
+        found.append((m.start(), m.group(1).lower(), _parse_attrs(m.group(2)), m.group(0)))
+    found.sort(key=lambda f: f[0])   # run in document order
+    return [(tool, attrs, full) for _, tool, attrs, full in found]
 
-        # Parse attributes handling quotes and raw values
-        attrs = {}
-        for item in ATTR_PATTERN.finditer(attrs_raw):
-            key = item.group(1)
-            # Pick whichever group matched (double, single, or unquoted)
-            val = item.group(2) or item.group(3) or item.group(4) or ''
-            attrs[key] = val
 
-        results.append((tool_name, attrs, match.group(0)))
-    return results
+def _handle_write_block(attrs: Dict, controller) -> str:
+    path = attrs.get('path', '').strip()
+    body = attrs.get('_body', '')
+    if not path:
+        return "[TOOL RESULT] Error: path required for write_block"
+    if not body.strip():
+        return "[TOOL RESULT] Error: write_block body is empty"
+    overwrite = attrs.get('overwrite', 'false').lower() == 'true'
+    if pathlib.Path(path).exists() and not overwrite:
+        return (f"[TOOL RESULT] write_block refused: {path} already exists. "
+                f"Use edit_block to change it, or overwrite=\"true\" to replace it entirely.")
+    result = controller.write_file(path, body.strip('\n') + '\n', overwrite=overwrite)
+    if result['status'] == 'success':
+        return f"[TOOL RESULT] write_block({path}): wrote {len(body)} chars"
+    return f"[TOOL RESULT] write_block failed: {result.get('error', result.get('reason', 'unknown'))}"
+
+
+def _handle_edit_block(attrs: Dict, controller) -> str:
+    path = attrs.get('path', '').strip()
+    if not path:
+        return "[TOOL RESULT] Error: path required for edit_block"
+    edits = SR_PATTERN.findall(attrs.get('_body', ''))
+    if not edits:
+        return ("[TOOL RESULT] edit_block: no SEARCH/REPLACE blocks found. Format:\n"
+                "<<<<<<< SEARCH\\nold\\n=======\\nnew\\n>>>>>>> REPLACE")
+    r = controller.read_file(path)
+    if r['status'] != 'success':
+        return f"[TOOL RESULT] edit_block failed to read {path}: {r.get('error', r.get('reason', 'unknown'))}"
+    old = new = r['content']
+    for i, (search, replace) in enumerate(edits, 1):
+        if not search.strip():
+            return f"[TOOL RESULT] edit_block rejected (edit {i}): empty SEARCH text. Nothing was written."
+        n = new.count(search)
+        if n != 1:
+            return (f"[TOOL RESULT] edit_block rejected (edit {i}): SEARCH text occurs {n} times "
+                    f"(it must occur exactly once). Nothing was written.")
+        new = new.replace(search, replace, 1)
+    b = controller.write_file(path + '.bak', old, overwrite=True)     # one-level backup before changing anything
+    if b['status'] != 'success':
+        return f"[TOOL RESULT] edit_block aborted: could not write backup ({b.get('error', b.get('reason'))})"
+    w = controller.write_file(path, new, overwrite=True)
+    if w['status'] != 'success':
+        return f"[TOOL RESULT] edit_block failed: {w.get('error', w.get('reason', 'unknown'))}"
+    diff = "".join(difflib.unified_diff(old.splitlines(True), new.splitlines(True),
+                                        f"a/{path}", f"b/{path}", n=2))
+    return f"[TOOL RESULT] edit_block({path}): {len(edits)} edit(s) applied, backup at {path}.bak\n{diff[:2500]}"
+
+
+def _handle_search_files(attrs: Dict, controller) -> str:
+    """search_files via the OS controller (the filesystem MCP server is not required)."""
+    if controller is None:
+        return "[TOOL RESULT] search_files: os_control not available"
+    root, pattern = attrs.get('path', '.'), attrs.get('pattern', '*')
+    gate = controller._gate_action('file_read', root)
+    if gate['decision'] == 'block':
+        return f"[TOOL RESULT] search_files blocked: {gate.get('reason')}"
+    base = pathlib.Path(root)
+    if not base.is_dir():
+        return f"[TOOL RESULT] search_files: {root} is not a directory"
+    skip = {'__pycache__', '.git', 'node_modules', 'vendor', '.venv'}
+    found = []
+    try:
+        for p in itertools.islice(base.rglob(pattern), 20000):
+            n = p.name.lower()
+            rel_parts = p.relative_to(base).parts
+            if any(part in skip for part in rel_parts) or n in {'users.json', 'api_clients.json'} or n.startswith('.env'):
+                continue
+            found.append(str(p))
+            if len(found) >= 50:
+                break
+    except (NotImplementedError, ValueError) as e:
+        return f"[TOOL RESULT] search_files: invalid pattern ({e})"
+    return f"[TOOL RESULT] search_files({root}, {pattern}): {len(found)} match(es)\n" + "\n".join(found)
 
 # =============================================================================
 # Individual Tool Handlers
@@ -177,6 +262,7 @@ def _handle_search_logs(attrs: Dict, shared_memory: Dict) -> str:
 
     return f"[TOOL RESULT] search_logs ({query}):\n\n" + "\n\n".join(results)
 
+
 def _handle_read_file(attrs: Dict, controller) -> str:
     path = attrs.get('path', '')
     if not path:
@@ -227,6 +313,7 @@ def _handle_list_dir(attrs: Dict, controller) -> str:
         return f"[TOOL RESULT] list_dir({path}):\n" + "\n".join(lines)
     return f"[TOOL RESULT] list_dir failed: {result.get('error', result.get('reason', 'unknown'))}"
 
+
 def _handle_move_file(attrs: Dict, controller) -> str:
     src, dst = attrs.get('src', ''), attrs.get('dst', '')
     if not src or not dst:
@@ -235,6 +322,7 @@ def _handle_move_file(attrs: Dict, controller) -> str:
     if result['status'] == 'success':
         return f"[TOOL RESULT] move_file: {src} → {dst}"
     return f"[TOOL RESULT] move_file failed: {result.get('error', result.get('reason', 'unknown'))}"
+
 
 def _handle_fetch_url(attrs: Dict, controller) -> str:
     url = attrs.get('url', '')
@@ -460,6 +548,7 @@ class ToolDispatcher:
         # Lazy-load os_controller (only if available)
         self._controller = None
 
+
     def _get_controller(self):
         """Lazy-load OS controller from shared memory."""
         if self._controller is not None:
@@ -480,6 +569,7 @@ class ToolDispatcher:
             return controller
         except ImportError:
             return None
+
 
     def process(self, llm_output: str) -> Dict[str, Any]:
         """
@@ -530,12 +620,14 @@ class ToolDispatcher:
             'has_tool_calls': True
         }
 
+
     def _dispatch(self, tool_name: str, attrs: Dict) -> str:
         """Route tool call to correct handler."""
         controller = self._get_controller()
 
         # File operations; needs controller
         if tool_name in ('read_file', 'write_file', 'delete_file', 'move_file', 'list_dir',
+                          'write_block', 'edit_block',
                           'fetch_url', 'execute_script', 'browser',
                           'load_skill', 'tool_loop'):
             if not controller:
@@ -545,6 +637,8 @@ class ToolDispatcher:
             dispatch_map = {
                 'read_file':      lambda: _handle_read_file(attrs, controller),
                 'write_file':     lambda: _handle_write_file(attrs, controller),
+                'write_block':    lambda: _handle_write_block(attrs, controller),
+                'edit_block':     lambda: _handle_edit_block(attrs, controller),
                 'delete_file':    lambda: _handle_delete_file(attrs, controller),
                 'move_file':      lambda: _handle_move_file(attrs, controller),
                 'list_dir':       lambda: _handle_list_dir(attrs, controller),
@@ -588,6 +682,7 @@ class ToolDispatcher:
             return _handle_web_search(attrs, self.shared_memory)
         return f"[TOOL RESULT] Unknown tool: {tool_name}"
 
+
     def _dispatch_kb_cleanup(self, tool_name: str, attrs: Dict) -> str:
         """Route kb_sweep/purge/validate tags to kb_cleanup module."""
         try:
@@ -612,62 +707,55 @@ class ToolDispatcher:
         except Exception as e:
             return f'[TOOL RESULT] {tool_name} error: {e}'
 
-    def _dispatch_mcp(self, tool_name: str, attrs: Dict) -> str:
-        """Route [TOOL:mcp_*] tags to caios_mcp_client or fallback to os_controller."""
 
-        # === Special cases that fallback to os_controller / PowerShell ===
+    def _dispatch_mcp(self, tool_name: str, attrs: Dict) -> str:
+        """File tools go through the OS controller; only windows-mcp tools need caios_mcp_client."""
+        controller = self._get_controller()
+
         if tool_name == 'mcp_read':
-            path = attrs.get('path', '')
-            controller = self._get_controller()
             if controller:
-                return _handle_read_file({'path': path}, controller)
+                return _handle_read_file({'path': attrs.get('path', '')}, controller)
             return '[TOOL RESULT] mcp_read: os_control not available'
 
         if tool_name == 'mcp_list':
-            path = attrs.get('path', 'C:/CAIOS')
-            cmd = f'Get-ChildItem "{path}" | Select-Object Name, Length, LastWriteTime'
-            # Route list through mcp_powershell (cleanest approach)
-            return self._dispatch_mcp('mcp_powershell', {'command': cmd})
+            if controller:
+                return _handle_list_dir({'path': attrs.get('path', 'C:/CAIOS')}, controller)
+            return '[TOOL RESULT] mcp_list: os_control not available'
+
+        if tool_name == 'mcp_write':
+            if controller:
+                return _handle_write_file({'path': attrs.get('path', ''), 'content': attrs.get('content', ''),
+                                           'overwrite': attrs.get('overwrite', 'false')}, controller)
+            return '[TOOL RESULT] mcp_write: os_control not available'
+
+        if tool_name == 'mcp_search':
+            return _handle_search_files(attrs, controller)
 
         # === Normal MCP tools (require caios_mcp_client) ===
         if not MCP_AVAILABLE:
             return '[TOOL RESULT] MCP unavailable — caios_mcp_client.py not found'
 
-        # Map only tools that call _mcp_call
         route_map = {
-            'mcp_write':      ('write_file',     'path'),
-            'mcp_search':     ('search_files',   'path'),
-            'mcp_powershell': ('powershell',     'command'),
-            'mcp_scrape':     ('scrape',         'url'),
-            'mcp_screenshot': ('screenshot',     None),
+            'mcp_powershell': ('powershell', 'command'),
+            'mcp_scrape':     ('scrape',     'url'),
+            'mcp_screenshot': ('screenshot', None),
         }
-
         if tool_name not in route_map:
             return f'[TOOL RESULT] Unknown MCP tool: {tool_name}'
 
         mcp_name, required_arg = route_map[tool_name]
-
         mcp_args = dict(attrs)
-
         if required_arg and required_arg not in mcp_args:
             return f'[TOOL RESULT] {tool_name}: missing required attr "{required_arg}"'
 
-        if tool_name == 'mcp_write' and 'content' not in mcp_args:
-            return '[TOOL RESULT] mcp_write: missing required attr "content"'
-
-        if tool_name == 'mcp_search' and 'pattern' not in mcp_args:
-            mcp_args['pattern'] = '*'
-
         result = _mcp_call(mcp_name, mcp_args)
-
         if result['ok']:
             content = result['content']
             if isinstance(content, str) and len(content) > 8000:
                 content = content[:8000] + f'\n... [truncated, {len(result["content"])} chars total]'
-            arg_preview = attrs.get(required_arg or "", "")
-            return f'[TOOL RESULT] {tool_name}({arg_preview}):\n{content}'
-        else:
-            return f'[TOOL RESULT] {tool_name} failed: {result.get("content", "unknown error")}'
+            return f'[TOOL RESULT] {tool_name}({attrs.get(required_arg or "", "")}):\n{content}'
+        return f'[TOOL RESULT] {tool_name} failed: {result.get("content", "unknown error")}'
+
 
     def _log_dispatch(self, tool_name: str, attrs: Dict, result: str):
         """Log tool call to shared memory audit trail."""
@@ -676,7 +764,7 @@ class ToolDispatcher:
                 'ts': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.%f') + 'Z',
                 'event': 'TOOL_DISPATCH',
                 'tool': tool_name,
-                'attrs': attrs,
+                'attrs': {k: v for k, v in attrs.items() if k != '_body'},
                 'result_preview': result[:100] if result else ''
             }
             self.dispatch_log.append(entry)
@@ -715,11 +803,13 @@ AVAILABLE TOOLS:
   [TOOL:load_skill name="pptx"]
   [TOOL:tool_loop goal="dedupe images in working/photos" dir="working"]
 
+FILE TOOLS (served by the OS controller):
+  [TOOL:list_dir path="C:/CAIOS"]
+  [TOOL:read_file path="C:/CAIOS/orchestrator.py"]
+  [TOOL:write_file path="C:/CAIOS/notes.txt" content="text here"]
+  [TOOL:search_files path="C:/CAIOS" pattern="*.py"]
+
 MCP TOOLS (filesystem server + windows-mcp):
-  [TOOL:mcp_list path="C:/CAIOS"]
-  [TOOL:mcp_read path="C:/CAIOS/orchestrator.py"]
-  [TOOL:mcp_write path="C:/CAIOS/notes.txt" content="text here"]
-  [TOOL:mcp_search path="C:/CAIOS" pattern="*.py"]
   [TOOL:mcp_powershell command="Get-Date"]
   [TOOL:mcp_scrape url="https://example.com"]
   [TOOL:mcp_screenshot]
@@ -733,8 +823,20 @@ RULES:
 - For web research: use fetch_url for simple reads, browser for interactive pages
 - For KB writes: use kb_write when you discover something worth persisting
 - Delete requires user confirmation — the system handles that automatically
-"""
 
+CODE AND MULTI-LINE FILES (a tag value cannot hold code, so use a block; end with [/TOOL] and write NOTHING after it):
+  [TOOL:write_block path="working/new_file.py"]
+  ...whole file...
+  [/TOOL]
+  [TOOL:edit_block path="working/foo.py"]
+  <<<<<<< SEARCH
+  exact old text (must occur exactly once)
+  =======
+  new text
+  >>>>>>> REPLACE
+  [/TOOL]
+Use edit_block for existing files (it keeps a .bak backup); write_block only creates new files.
+"""
 
 def get_tool_addendum() -> str:
     return TOOL_SYSTEM_ADDENDUM + _skill_catalog()
