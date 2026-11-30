@@ -1,4 +1,4 @@
-#V11282026
+#V11302026
 # =============================================================================
 # CAIOS PROJECT ANDREW: Hardened Orchestrator
 # This acts as the central nervous system connecting everything
@@ -20,6 +20,7 @@ import importlib
 import paradox_oscillator as cpol
 from paradox_oscillator import CPOL_Kernel
 import adaptive_reasoning as arl
+from tool_rounds import run_tool_rounds
 from system_identity import SystemIdentity, get_effective_asimov_weight as get_identity_tiebreak_weight
 
 # Default Asimov law weights used when no external policy configuration is loaded.
@@ -1583,13 +1584,35 @@ def system_step(user_input: str, prompt_complexity: str = "low",
             except Exception as e:
                 print(f"[VISION_VERIFIER] Verification failed, skipping: {e}")
 
-    # Tool Dispatch: process any tool tags in LLM response
+    # Tool Dispatch: bounded multi-round (read -> edit -> report in one request)
     dispatcher = shared_memory.get('tool_dispatcher')
     if dispatcher and cpol_result.get('llm_response'):
-        dispatch_result = dispatcher.process(cpol_result['llm_response'])
-        if dispatch_result['has_tool_calls']:
-            cpol_result['tools_called'] = dispatch_result['tools_called']
-            cpol_result['raw_tool_output'] = dispatch_result['output']  # audit/debug only
+        if OLLAMA_AVAILABLE:
+            from llm_config import query_with_cpol
+
+            def _ask(prompt, addendum):
+                return query_with_cpol(
+                    preferred_model=shared_memory.get('preferred_model'),
+                    user_query=prompt,
+                    contradiction_density=density,
+                    evidence_score=cpol_result.get('confidence', 0.5),
+                    tool_addendum=addendum,
+                    domain=domain
+                )
+
+            tr = run_tool_rounds(cpol_result['llm_response'], user_input, dispatcher, _ask,
+                                 shared_memory.get('tool_addendum', ''), max_rounds=3)
+            if tr['tools_called']:
+                cpol_result['tools_called'] = tr['tools_called']
+                cpol_result['raw_tool_output'] = tr['raw']          # audit/debug only
+                cpol_result['llm_response'] = tr['final']
+                print(f"[TOOL_DISPATCH] Executed: {tr['tools_called']} in {tr['rounds']} round(s) ({tr['stopped']})")
+        else:
+            dispatch_result = dispatcher.process(cpol_result['llm_response'])
+            if dispatch_result['has_tool_calls']:
+                cpol_result['tools_called'] = dispatch_result['tools_called']
+                cpol_result['raw_tool_output'] = dispatch_result['output']
+                cpol_result['llm_response'] = dispatch_result['output']
             print(f"[TOOL_DISPATCH] Executed: {dispatch_result['tools_called']}")
 
             # Second pass; the model never saw the tool output the first time around (dispatch runs post-generation), so it can't

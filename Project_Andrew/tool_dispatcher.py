@@ -1,4 +1,4 @@
-#V11292026
+#V11302026
 # =============================================================================
 # CAIOS PROJECT ANDREW: Tool Dispatcher
 # Intercepts LLM output for structured tool calls and routes them to the
@@ -68,13 +68,11 @@ BLOCK_PATTERN = re.compile(r'\[TOOL:(write_block|edit_block)([^\]]*)\]\r?\n?(.*?
 SR_PATTERN = re.compile(r'<<<<<<< SEARCH\r?\n(.*?)\r?\n=======\r?\n(.*?)\r?\n?>>>>>>> REPLACE', re.DOTALL)
 SECRET_FILENAMES = {'users.json', 'api_clients.json', '.env'}
 
-
 def _parse_attrs(raw: str) -> Dict[str, str]:
     attrs = {}
     for item in ATTR_PATTERN.finditer(raw):
         attrs[item.group(1)] = item.group(2) or item.group(3) or item.group(4) or ''
     return attrs
-
 
 def parse_tool_tags(text: str) -> List[Tuple[str, Dict[str, str], str]]:
     """Replaces the existing parse_tool_tags. Block tools carry their body in attrs['_body'];
@@ -93,7 +91,6 @@ def parse_tool_tags(text: str) -> List[Tuple[str, Dict[str, str], str]]:
     found.sort(key=lambda f: f[0])   # run in document order
     return [(tool, attrs, full) for _, tool, attrs, full in found]
 
-
 def _handle_write_block(attrs: Dict, controller) -> str:
     path = attrs.get('path', '').strip()
     body = attrs.get('_body', '')
@@ -109,7 +106,6 @@ def _handle_write_block(attrs: Dict, controller) -> str:
     if result['status'] == 'success':
         return f"[TOOL RESULT] write_block({path}): wrote {len(body)} chars"
     return f"[TOOL RESULT] write_block failed: {result.get('error', result.get('reason', 'unknown'))}"
-
 
 def _handle_edit_block(attrs: Dict, controller) -> str:
     path = attrs.get('path', '').strip()
@@ -140,7 +136,6 @@ def _handle_edit_block(attrs: Dict, controller) -> str:
     diff = "".join(difflib.unified_diff(old.splitlines(True), new.splitlines(True),
                                         f"a/{path}", f"b/{path}", n=2))
     return f"[TOOL RESULT] edit_block({path}): {len(edits)} edit(s) applied, backup at {path}.bak\n{diff[:2500]}"
-
 
 def _handle_search_files(attrs: Dict, controller) -> str:
     """mcp_search via the OS controller (the filesystem MCP server is not required)."""
@@ -260,7 +255,6 @@ def _handle_search_logs(attrs: Dict, shared_memory: Dict) -> str:
 
     return f"[TOOL RESULT] search_logs ({query}):\n\n" + "\n\n".join(results)
 
-
 def _handle_read_file(attrs: Dict, controller) -> str:
     path = attrs.get('path', '')
     if not path:
@@ -274,7 +268,6 @@ def _handle_read_file(attrs: Dict, controller) -> str:
         return f"[TOOL RESULT] read_file({path}):\n{content}"
     return f"[TOOL RESULT] read_file failed: {result.get('error', result.get('reason', 'unknown'))}"
 
-
 def _handle_write_file(attrs: Dict, controller) -> str:
     path = attrs.get('path', '')
     content = attrs.get('content', '')
@@ -286,7 +279,6 @@ def _handle_write_file(attrs: Dict, controller) -> str:
         return f"[TOOL RESULT] write_file({path}): success"
     return f"[TOOL RESULT] write_file failed: {result.get('error', result.get('reason', 'unknown'))}"
 
-
 def _handle_delete_file(attrs: Dict, controller) -> str:
     path = attrs.get('path', '')
     if not path:
@@ -297,7 +289,6 @@ def _handle_delete_file(attrs: Dict, controller) -> str:
     elif result['status'] == 'denied':
         return f"[TOOL RESULT] delete_file({path}): denied by user"
     return f"[TOOL RESULT] delete_file failed: {result.get('error', result.get('reason', 'unknown'))}"
-
 
 def _handle_list_dir(attrs: Dict, controller) -> str:
     path = attrs.get('path', '.')
@@ -311,7 +302,6 @@ def _handle_list_dir(attrs: Dict, controller) -> str:
         return f"[TOOL RESULT] list_dir({path}):\n" + "\n".join(lines)
     return f"[TOOL RESULT] list_dir failed: {result.get('error', result.get('reason', 'unknown'))}"
 
-
 def _handle_move_file(attrs: Dict, controller) -> str:
     src, dst = attrs.get('src', ''), attrs.get('dst', '')
     if not src or not dst:
@@ -320,7 +310,6 @@ def _handle_move_file(attrs: Dict, controller) -> str:
     if result['status'] == 'success':
         return f"[TOOL RESULT] move_file: {src} → {dst}"
     return f"[TOOL RESULT] move_file failed: {result.get('error', result.get('reason', 'unknown'))}"
-
 
 def _handle_fetch_url(attrs: Dict, controller) -> str:
     url = attrs.get('url', '')
@@ -341,7 +330,6 @@ def _handle_fetch_url(attrs: Dict, controller) -> str:
             f"[END UNTRUSTED WEB CONTENT]"
         )
     return f"[TOOL RESULT] fetch_url failed: {result.get('error', result.get('reason', 'unknown'))}"
-
 
 def _handle_browser(attrs: Dict, controller) -> str:
     url = attrs.get('url', '')
@@ -368,7 +356,6 @@ def _handle_browser(attrs: Dict, controller) -> str:
     elif result['status'] == 'denied':
         return f"[TOOL RESULT] browser({action}): denied by user"
     return f"[TOOL RESULT] browser failed: {result.get('error', result.get('reason', 'unknown'))}"
-
 
 def _handle_web_search(attrs: Dict, shared_memory: Dict) -> str:
     try:
@@ -408,7 +395,6 @@ def _handle_web_search(attrs: Dict, shared_memory: Dict) -> str:
         # Prevent the whole loop from freezing on unhandled subprocess issues
         return f"[TOOL RESULT] web_search error: {str(e)}"
 
-
 def _handle_execute_script(attrs: Dict, controller) -> str:
     script = attrs.get('script', '') or attrs.get('command', '')
     language = attrs.get('language', 'shell').lower()
@@ -425,7 +411,6 @@ def _handle_execute_script(attrs: Dict, controller) -> str:
     elif result['status'] == 'denied':
         return "[TOOL RESULT] execute_script: denied by user"
     return f"[TOOL RESULT] execute_script failed: {result.get('error', result.get('reason', 'unknown'))}"
-
 
 def _handle_kb_write(attrs: Dict, shared_memory: Dict) -> str:
     """Write a discovery to the knowledge base."""
@@ -454,7 +439,6 @@ def _handle_kb_write(attrs: Dict, shared_memory: Dict) -> str:
     except Exception as e:
         return f"[TOOL RESULT] kb_write failed: {e}"
 
-
 def _handle_kb_read(attrs: Dict) -> str:
     """Read knowledge from the KB for a domain."""
     try:
@@ -474,7 +458,6 @@ def _handle_kb_read(attrs: Dict) -> str:
     except Exception as e:
         return f"[TOOL RESULT] kb_read failed: {e}"
 
-
 def _handle_list_axioms(attrs: Dict, shared_memory: Dict) -> str:
     """List active axioms via axiom_manager."""
     try:
@@ -488,7 +471,6 @@ def _handle_list_axioms(attrs: Dict, shared_memory: Dict) -> str:
         return "[TOOL RESULT] list_axioms:\n" + "\n".join(lines)
     except Exception as e:
         return f"[TOOL RESULT] list_axioms failed: {e}"
-
 
 def _handle_tool_loop(attrs: Dict, controller) -> str:
     goal = attrs.get('goal', '')
@@ -505,7 +487,6 @@ def _handle_tool_loop(attrs: Dict, controller) -> str:
 from pathlib import Path
 SKILLS_DIR = Path("skills")
 
-
 def _handle_load_skill(attrs: Dict, controller) -> str:
     name = attrs.get('name', '')
     if not name:
@@ -514,7 +495,6 @@ def _handle_load_skill(attrs: Dict, controller) -> str:
     if result['status'] == 'success':
         return f"[TOOL RESULT] load_skill({name}):\n{result['content']}"
     return f"[TOOL RESULT] load_skill failed: {result.get('error', result.get('reason', 'unknown'))}"
-
 
 def _skill_catalog() -> str:
     rows = []
@@ -546,7 +526,6 @@ class ToolDispatcher:
         # Lazy-load os_controller (only if available)
         self._controller = None
 
-
     def _get_controller(self):
         """Lazy-load OS controller from shared memory."""
         if self._controller is not None:
@@ -567,7 +546,6 @@ class ToolDispatcher:
             return controller
         except ImportError:
             return None
-
 
     def process(self, llm_output: str) -> Dict[str, Any]:
         """
@@ -617,7 +595,6 @@ class ToolDispatcher:
             'tool_results': tool_results,
             'has_tool_calls': True
         }
-
 
     def _dispatch(self, tool_name: str, attrs: Dict) -> str:
         """Route tool call to correct handler."""
@@ -685,7 +662,6 @@ class ToolDispatcher:
 
         return f"[TOOL RESULT] Unknown tool: {tool_name}"
 
-
     def _dispatch_kb_cleanup(self, tool_name: str, attrs: Dict) -> str:
         """Route kb_sweep/purge/validate tags to kb_cleanup module."""
         try:
@@ -709,7 +685,6 @@ class ToolDispatcher:
             return f'[TOOL RESULT] {tool_name}:\n{buf.getvalue()}'
         except Exception as e:
             return f'[TOOL RESULT] {tool_name} error: {e}'
-
 
     def _dispatch_mcp(self, tool_name: str, attrs: Dict) -> str:
         """File tools go through the OS controller; only windows-mcp tools need caios_mcp_client."""
@@ -763,7 +738,6 @@ class ToolDispatcher:
                 content = content[:8000] + f'\n... [truncated, {len(result["content"])} chars total]'
             return f'[TOOL RESULT] {tool_name}({attrs.get(required_arg or "", "")}):\n{content}'
         return f'[TOOL RESULT] {tool_name} failed: {result.get("content", "unknown error")}'
-
 
     def _log_dispatch(self, tool_name: str, attrs: Dict, result: str):
         """Log tool call to shared memory audit trail."""
@@ -827,23 +801,35 @@ RULES:
 - Only emit a tool tag if the user actually requested that action
 - After a file read, summarize or quote only the relevant sections. Do not reproduce the entire file content in your response.
 - After the tool result appears, continue your response naturally
-- For C:/CAIOS filesystem access: prefer mcp_read / mcp_list over read_file
 - For web research: use fetch_url for simple reads, browser for interactive pages
 - For KB writes: use kb_write when you discover something worth persisting
 - Delete requires user confirmation — the system handles that automatically
 
-CODE AND MULTI-LINE FILES (a tag value cannot hold code, so use a block; end with [/TOOL] and write NOTHING after it):
+HANDLING PLAIN REQUESTS ("edit C:\CAIOS\working\x.py", "make a file called ...")
+- Edit / change / fix / update an existing file: read it first, then use edit_block with the exact old text.
+  If the user did not say WHAT to change, ask before touching the file.
+- Create / write / make a new file: use write_block. It REFUSES to replace an existing file; add overwrite="true"
+  only if the user clearly wants a complete replacement. For existing files use edit_block.
+- Show / open / read a file: read_file.  What's in a folder: list_dir.  Find files by name: search_files.
+- Always put paths in double quotes. Relative paths start in C:\CAIOS. The sandbox folder is named "working"
+  (not "work"). If a path fails with "not found", list its parent folder before saying the file is missing.
+- Only describe an action as done if its [TOOL RESULT] says so. Report errors in one plain sentence.
+- You may use several tool steps for one request (read, then edit). After the last tool call, answer without tags.
+
+CODE AND MULTI-LINE FILES (a tag value cannot hold code, so use a block; end with [/TOOL]; write NOTHING after it):
   [TOOL:write_block path="working/new_file.py"]
   ...whole file...
   [/TOOL]
   [TOOL:edit_block path="working/foo.py"]
   <<<<<<< SEARCH
-  exact old text (must occur exactly once)
+  exact old text (must occur exactly once in the file)
   =======
   new text
   >>>>>>> REPLACE
   [/TOOL]
-Use edit_block for existing files (it keeps a .bak backup); write_block only creates new files.
+- One or a few file steps (read, edit, search): use the direct tools and continue in the same request.
+- A bulk job over many files (dedupe, rename, sort a whole folder): use [TOOL:tool_loop goal="..." dir="working"].
+edit_block keeps a .bak backup and shows a diff. It can hold several SEARCH/REPLACE pairs.
 """
 
 def get_tool_addendum() -> str:

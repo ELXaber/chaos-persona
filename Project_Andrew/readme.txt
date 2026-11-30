@@ -1,4 +1,4 @@
-#V10282026
+#V11302026
 Chaos AI-OS (CAIOS)
 Copyright (c) 2025 Jonathan Schack (X @el_xaber) jon@cai-os.com
 
@@ -420,8 +420,9 @@ CAIOS/
        │                                           # All operations logged to KB hash chain
        │                                           # Requires human confirmation for irreversible actions
        ├── vision_verifier.py           # Domain-agnostic image consistency check
-       ├── pdf_extract.py           # PDF OCR
-       ├── tool_loop.py             # Tool loop for agents
+       ├── pdf_extract.py            # PDF OCR
+       ├── tool_loop.py              # Tool loop for agents
+       ├── tool_rounds.py            # Bounded multi-round (read -> edit -> report in one request)
        ├── search_engine.py          # DuckDuckGo intergrated web-search
 └── kb_inspect.py                   # CLI inspection tool
 ├── run_caios.bat &.sh              # CAIOS installer

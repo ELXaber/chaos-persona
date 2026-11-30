@@ -1,4 +1,4 @@
-@rem V10282026
+@rem V11302026
 @echo off
 setlocal EnableDelayedExpansion
 title CAIOS — Update Check
@@ -53,6 +53,7 @@ set FILES=^
     pdf_extract.py ^
     vision_verifier.py ^
     tool_loop.py ^
+    tool_rounds.py ^
     update_help.py ^
     update.bat ^
     run_caios.bat ^

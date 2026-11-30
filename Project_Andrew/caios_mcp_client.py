@@ -1,4 +1,4 @@
-#V11282026
+#V11302026
 # =============================================================================
 # CAIOS PROJECT ANDREW: MCP JSON-RPC client for CAIOS
 # Talks to two MCP servers that should be running alongside caios_bridge.py:
@@ -285,7 +285,6 @@ class MCPClient:
 def _error_result(message: str) -> Dict:
     return {'ok': False, 'content': f'[MCP ERROR] {message}', 'raw': {}}
 
-
 def _post(url: str, payload: Dict, session_id: Optional[str] = None, timeout: int = MCP_TIMEOUT):
     headers = {'Content-Type': 'application/json',
                'Accept': 'application/json, text/event-stream'}
@@ -297,7 +296,6 @@ def _post(url: str, payload: Dict, session_id: Optional[str] = None, timeout: in
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         body = resp.read().decode('utf-8', errors='replace')
         return body, resp.headers.get('Content-Type', ''), resp.headers.get('Mcp-Session-Id')
-
 
 def _parse_body(body: str, ctype: str, rpc_id: int) -> Dict:
     """Plain JSON, or an SSE stream whose 'data:' lines carry JSON-RPC messages."""
@@ -315,7 +313,6 @@ def _parse_body(body: str, ctype: str, rpc_id: int) -> Dict:
         return best or {'jsonrpc': '2.0', 'id': rpc_id,
                         'error': {'code': -32000, 'message': 'empty event stream'}}
     return json.loads(body) if body.strip() else {'jsonrpc': '2.0', 'id': rpc_id, 'result': {}}
-
 
 def _ensure_session(url: str) -> Dict[str, Any]:
     s = _SESSIONS.get(url)
@@ -337,7 +334,6 @@ def _ensure_session(url: str) -> Dict[str, Any]:
     _SESSIONS[url] = s
     return s
 
-
 def _resolve_tool_name(base_url: str, requested: str) -> str:
     """Map the client's tool name to the name the server really exposes (case and alias tolerant)."""
     if base_url not in _TOOLNAMES:
@@ -352,7 +348,6 @@ def _resolve_tool_name(base_url: str, requested: str) -> str:
         if cand in low:
             return low[cand]
     return requested
-
 
 def _parse_mcp_result(rpc_result: Dict) -> Dict:
     """
@@ -403,14 +398,12 @@ def _parse_mcp_result(rpc_result: Dict) -> Dict:
 
 _client: Optional[MCPClient] = None
 
-
 def get_client() -> MCPClient:
     """Return (or create) the module-level singleton client."""
     global _client
     if _client is None:
         _client = MCPClient()
     return _client
-
 
 def mcp_tool(tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
     """
@@ -419,7 +412,6 @@ def mcp_tool(tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         print(result['content'])
     """
     return get_client().call(tool_name, arguments)
-
 
 def mcp_status() -> Dict[str, Any]:
     """Quick status check for the /api/boot endpoint."""

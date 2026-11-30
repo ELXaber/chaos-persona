@@ -1,4 +1,4 @@
-#V10282026
+#V11302026
 # =============================================================================
 # CAIOS PROJECT ANDREW: GitHub update checker
 # Called by update.bat and update.sh
@@ -39,6 +39,7 @@ MANIFEST = [
     # OS and tool layer
     'os_control.py',
     'tool_dispatcher.py',
+    'tool_rounds.py',
     'caios_mcp_client.py',
     'pdf_extract.py',
     'vision_verifier.py',
