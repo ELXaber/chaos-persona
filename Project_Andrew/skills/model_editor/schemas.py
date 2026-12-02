@@ -149,6 +149,7 @@ class ApplyRequest:
     edits: List[EditOp]
     verify: List[VerifyItem]
     hypothesis: str = ""
+    force: bool = False   # allow targets that already pass at baseline (plumbing tests only)
 
     def validate(self) -> List[str]:
         errs = []
@@ -226,4 +227,5 @@ def apply_from_attrs(attrs: Dict[str, str]) -> "ApplyRequest":
                     raise ValueError(f"{role}{i} has no {role}{i}_expect")
                 verify.append(VerifyItem(p, alts_to_regex(x), role))
     return ApplyRequest(label=attrs.get("label", ""), edits=edits, verify=verify,
-                        hypothesis=attrs.get("hypothesis", "")[:500])
+                        hypothesis=attrs.get("hypothesis", "")[:500],
+                        force=attrs.get("force", "").lower() == "yes")

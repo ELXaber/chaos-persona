@@ -1,4 +1,4 @@
-#V11302026
+#V12012026
 # =============================================================================
 # CAIOS PROJECT ANDREW: Tool rounds for system and agents
 # CPOL-gated bounded multi-round tool use for CAIOS (read -> edit -> report in one request)
@@ -52,7 +52,8 @@ def _results_text(transcript: List[str], max_chars: int) -> str:
 def _followup_prompt(user_input: str, transcript: List[str], final_only: bool, max_chars: int) -> str:
     if final_only:
         instruction = ("No more tool calls are available. Write your final answer to the user now: say what was "
-                       "done and what failed. Do not use tool tags.")
+                       "done and what failed. If a result contains a launch_command, artifact_id or next steps "
+                       "meant for the user, repeat them verbatim. Do not use tool tags.")
     else:
         instruction = ("If more tool calls are needed to finish the request (for example, edit a file after reading "
                        "it), emit them now using the tag syntax, one step at a time, with nothing after a block. "
@@ -70,12 +71,15 @@ def run_tool_rounds(first_response: str,
                     query_fn: Callable[[str, str], str],
                     tool_addendum: str,
                     max_rounds: int = 3,
-                    max_chars: int = 12000) -> Dict:
+                    max_chars: int = 12000,
+                    final_after: tuple = ('apply_edits',)) -> Dict:
     """
     first_response: the model's first reply (may contain tool tags).
     query_fn(prompt, addendum) -> str: asks the model; addendum is the tool syntax text ('' = tools hidden).
+    final_after: tools that hand control back to the user (apply_edits ends with a launch command the USER must act
+    on), so the round after them is forced to be a final answer.
     Returns {'final', 'tools_called', 'rounds', 'raw', 'stopped'}; stopped is one of
-    'done', 'max_rounds', 'repeat', 'query_failed'.
+    'done', 'max_rounds', 'repeat', 'handoff', 'query_failed'.
     """
     response, rounds = first_response, 0
     transcript: List[str] = []
@@ -95,9 +99,12 @@ def run_tool_rounds(first_response: str,
         tools_called += result['tools_called']
         transcript.append(f"[round {rounds}]\n{result['output']}")
 
-        final_only = rounds >= max_rounds or repeated
+        handoff = any(t in final_after for t in result['tools_called'])
+        final_only = rounds >= max_rounds or repeated or handoff
         if repeated:
             stopped = 'repeat'
+        elif handoff:
+            stopped = 'handoff'          # the user has to act next (e.g. relaunch a server)
         elif rounds >= max_rounds:
             stopped = 'max_rounds'
         try:

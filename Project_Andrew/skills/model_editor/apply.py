@@ -13,7 +13,7 @@ from typing import Any, Dict
 
 from .schemas import (ApplyRequest, ARTIFACT_DIR, VERIFY_DIR, BASE_GGUF, BASE_PORT, HF_MODEL_ID,
                       NEURON_STEERING_DIR, STEERED_PORT, VerifyItem)
-from .verify_suite import run_verify, has_errors, score_run
+from .verify_suite import run_verify, has_errors, score_run, _passes as _item_passes
 
 _ID = re.compile(r"^[a-z0-9][a-z0-9._-]{0,60}$")
 
@@ -137,6 +137,14 @@ def apply_edits(req: ApplyRequest) -> Dict[str, Any]:
         return {"status": "error",
                 "error": f"base server not reachable/valid on port {BASE_PORT}",
                 "detail": baseline}
+
+    failing_targets = [v.prompt for v in items if v.role == "target" and not _item_passes(v, baseline[v.prompt])]
+    if not failing_targets and not req.force:
+        return {"status": "no_failure_at_baseline",
+                "error": "Every target prompt already passes on the unsteered model, so there is nothing to fix "
+                         "(and the check could never show a gain). Use a prompt the model actually gets wrong - "
+                         "tip: ask for 'Answer with only the number.' so the answer is short and the check reliable.",
+                "baseline": baseline}
 
     art_id = _artifact_id(req)
     cvec_path = os.path.join(str(ARTIFACT_DIR), f"{art_id}.cvec.gguf")
