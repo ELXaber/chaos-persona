@@ -1516,6 +1516,11 @@ def system_step(user_input: str, prompt_complexity: str = "low",
 
             enriched_query = cpol_context + arl_context + recent_history + user_input
 
+            if images:
+                shared_memory['_current_images'] = images
+            else:
+                shared_memory.pop('_current_images', None)
+
             if OLLAMA_AVAILABLE:
                 from llm_config import query_with_cpol
                 print(f"[DEBUG] Sending to Qwen: {enriched_query[:500]}")
