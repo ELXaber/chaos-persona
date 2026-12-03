@@ -1,4 +1,4 @@
-#V12012026
+#V12022026
 # =============================================================================
 # CAIOS PROJECT ANDREW: Tool Dispatcher
 # Intercepts LLM output for structured tool calls and routes them to the
@@ -17,6 +17,7 @@
 # TOOL TAG FORMAT (LLM emits these):
 #   [TOOL:read_file path="readme.txt"]
 #   [TOOL:write_file path="notes.txt" content="Hello world"]
+#   [TOOL:write_block path="new_file.txt" overwrite="true"]
 #   [TOOL:fetch_url url="https://example.com" mode="content"]
 #   [TOOL:web_search query="your search terms" n="5"]
 #   [TOOL:delete_file path="old.txt"]
@@ -27,6 +28,8 @@
 #   [TOOL:kb_read domain="quantum_semantics"]
 #   [TOOL:list_axioms]
 #   [TOOL:search_logs]
+#   [TOOL:search_files path="working" pattern="*.py"]
+#   [TOOL:extract_geometry index="0"]
 #   [TOOL:browser url="https://cai-os.com" action="scrape"]
 #   [TOOL:search_logs query="phrase" scope="all"]
 #   [TOOL:load_skill name="pptx"]
@@ -496,6 +499,41 @@ def _handle_load_skill(attrs: Dict, controller) -> str:
         return f"[TOOL RESULT] load_skill({name}):\n{result['content']}"
     return f"[TOOL RESULT] load_skill failed: {result.get('error', result.get('reason', 'unknown'))}"
 
+def _handle_extract_geometry(attrs: Dict, shared_memory: Dict) -> str:
+    """
+    Run the geometric feature extractor on the image(s) attached to the
+    current turn.  The orchestrator stashes them in shared_memory['_current_images']
+    before the LLM call.
+    """
+    images = shared_memory.get('_current_images') or []
+    if not images:
+        return "[TOOL RESULT] extract_geometry: no image attached to this turn"
+
+    try:
+        idx = int(attrs.get('index', '0'))
+    except ValueError:
+        idx = 0
+    if idx < 0 or idx >= len(images):
+        return f"[TOOL RESULT] extract_geometry: index {idx} out of range (0..{len(images)-1})"
+
+    try:
+        from vision_verifier import extract_geometry
+        geo = extract_geometry(images[idx])
+        lines = geo.get('lines', [])
+        summary = [
+            f"  {i+1}: length={l['length']:.1f}px  angle={l['angle']:.1f}°  "
+            f"endpoints={l['endpoints']}"
+            for i, l in enumerate(lines[:12])          # keep the tool result short
+        ]
+        more = f"\n  ... and {len(lines)-12} more" if len(lines) > 12 else ""
+        return (
+            f"[TOOL RESULT] extract_geometry (image {idx}): "
+            f"{geo.get('line_count', 0)} line(s)\n"
+            + "\n".join(summary) + more
+        )
+    except Exception as e:
+        return f"[TOOL RESULT] extract_geometry failed: {e}"
+
 def _skill_catalog() -> str:
     rows = []
     for p in sorted(SKILLS_DIR.glob('*/SKILL.md')):
@@ -602,7 +640,7 @@ class ToolDispatcher:
 
         # File operations; needs controller
         if tool_name in ('read_file', 'write_file', 'delete_file', 'move_file', 'list_dir','search_files',
-                          'write_block', 'edit_block',
+                          'write_block', 'edit_block', 'extract_geometry',
                           'fetch_url', 'execute_script', 'browser',
                           'load_skill', 'tool_loop'):
             if not controller:
@@ -642,6 +680,9 @@ class ToolDispatcher:
             return _handle_kb_read(attrs)
         if tool_name == 'list_axioms':
             return _handle_list_axioms(attrs, self.shared_memory)
+
+        if tool_name == 'extract_geometry':
+            return _handle_extract_geometry(attrs, self.shared_memory)
 
         # MCP filesystem and windows-mcp tools
         if tool_name in ('mcp_read', 'mcp_list', 'mcp_write',
@@ -776,6 +817,9 @@ AVAILABLE TOOLS:
   [TOOL:browser url="https://example.com" action="scrape"]
   [TOOL:browser url="https://example.com" action="click" selector="button#submit"]
   [TOOL:web_search query="your search terms" n="5"]
+  [TOOL:search_files path="working" pattern="*.py"]
+  [TOOL:extract_geometry index="0"] # current turn's image (or index="0")
+  [TOOL:extract_geometry index="1"] # second attached image, etc.
   [TOOL:execute_script script="ls -la /home"]
   [TOOL:execute_script script="import json\nwith open('x.json') as f: print(json.load(f))" language="python"]
   [TOOL:kb_write domain="domain_name" type="discovery" summary="what you found" confidence="0.85"]
@@ -804,6 +848,9 @@ RULES:
 - For web research: use fetch_url for simple reads, browser for interactive pages
 - For KB writes: use kb_write when you discover something worth persisting
 - Delete requires user confirmation — the system handles that automatically
+- When the user asks you to run the vision verifier / extract geometry / measure lines
+  in an attached image, emit [TOOL:extract_geometry] (or with index=N). Do not claim
+  you cannot execute vision_verifier.py — this tool is the supported path.
 
 HANDLING PLAIN REQUESTS ("edit C:\CAIOS\working\x.py", "make a file called ...")
 - Edit / change / fix / update an existing file: read it first, then use edit_block with the exact old text.

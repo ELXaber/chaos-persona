@@ -1,4 +1,4 @@
-#V11042026
+#V12022026
 # =============================================================================
 # CAIOS PROJECT ANDREW: Vision Verifier
 # Domain-agnostic consistency check cross-references claims against measurements.
@@ -127,6 +127,7 @@ def extract_geometry(image_b64: str) -> Dict[str, Any]:
             length = math.hypot(int(x2) - int(x1), int(y2) - int(y1))
             angle = math.degrees(math.atan2(int(y2) - int(y1), int(x2) - int(x1)))
             if raw_lines is not None:
+#                raw_lines = raw_lines.reshape(-1, 4)[:200]  # limit to first 200 lines for performance
                 lines_raw.append({
                     'endpoints': ((int(x1), int(y1)), (int(x2), int(y2))),
                     'length': round(length, 1),

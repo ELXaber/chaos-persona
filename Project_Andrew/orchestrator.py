@@ -1,4 +1,4 @@
-#V11302026
+#V12022026
 # =============================================================================
 # CAIOS PROJECT ANDREW: Hardened Orchestrator
 # This acts as the central nervous system connecting everything
@@ -1519,6 +1519,10 @@ def system_step(user_input: str, prompt_complexity: str = "low",
             if OLLAMA_AVAILABLE:
                 from llm_config import query_with_cpol
                 print(f"[DEBUG] Sending to Qwen: {enriched_query[:500]}")
+                if images:
+                    shared_memory['_current_images'] = images
+                else:
+                    shared_memory.pop('_current_images', None)
                 llm_response = query_with_cpol(
                     preferred_model=shared_memory.get('preferred_model'),
                     user_query=enriched_query,
@@ -1587,6 +1591,9 @@ def system_step(user_input: str, prompt_complexity: str = "low",
     # Tool Dispatch: bounded multi-round (read -> edit -> report in one request)
     dispatcher = shared_memory.get('tool_dispatcher')
     if dispatcher and cpol_result.get('llm_response'):
+        llm_response = cpol_result['llm_response']
+        if not isinstance(llm_response, str):
+            llm_response = str(llm_response)
         if OLLAMA_AVAILABLE:
             from llm_config import query_with_cpol
 
@@ -1597,10 +1604,12 @@ def system_step(user_input: str, prompt_complexity: str = "low",
                     contradiction_density=density,
                     evidence_score=cpol_result.get('confidence', 0.5),
                     tool_addendum=addendum,
+                    images=images,
+                    enable_thinking=enable_thinking,
                     domain=domain
                 )
 
-            tr = run_tool_rounds(cpol_result['llm_response'], user_input, dispatcher, _ask,
+            tr = run_tool_rounds(llm_response, user_input, dispatcher, _ask,
                                  shared_memory.get('tool_addendum', ''), max_rounds=3)
             if tr['tools_called']:
                 cpol_result['tools_called'] = tr['tools_called']
@@ -1608,7 +1617,7 @@ def system_step(user_input: str, prompt_complexity: str = "low",
                 cpol_result['llm_response'] = tr['final']
                 print(f"[TOOL_DISPATCH] Executed: {tr['tools_called']} in {tr['rounds']} round(s) ({tr['stopped']})")
         else:
-            dispatch_result = dispatcher.process(cpol_result['llm_response'])
+            dispatch_result = dispatcher.process(llm_response)
             if dispatch_result['has_tool_calls']:
                 cpol_result['tools_called'] = dispatch_result['tools_called']
                 cpol_result['raw_tool_output'] = dispatch_result['output']
