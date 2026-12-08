@@ -1,4 +1,4 @@
-#V10282026
+#V12072026
 # =========================================================================
 # # CAIOS PROJECT ANDREW: Curiosity Engine
 # Intrinsic motivation + voluntary sharing
@@ -172,7 +172,6 @@ def update_curiosity_loop(state: Dict[str, Any], timestep: int, response_stream)
 
     # 4. Decay, re-ignite, and possible death
     for token in tokens[:]:
-        old = token["current_interest"]
         decay_rate = 0.98 if token.get("node_tier") == 0 else 0.96
         token["current_interest"] *= decay_rate
         token["current_interest"] += 0.03 * volatility
@@ -186,11 +185,18 @@ def update_curiosity_loop(state: Dict[str, Any], timestep: int, response_stream)
                     _queue_aside(state, f"«curiosity resolved / boredom won: dropping “{token['topic']}”»")
             tokens.remove(token)
             _append_audit_entry(state)  # snapshot closure
+            continue
 
         # If Sovereign interest is critical, lock the reasoning manifold
         if token.get("node_tier") == 0 and token["current_interest"] > 0.85:
-             state["manifold_lock"] = True
-             state["lock_reason"] = f"Sovereign Epistemic Gap: {token['topic']}"
+            state["manifold_lock"] = True
+            state["lock_reason"] = f"Sovereign Epistemic Gap: {token['topic']}"
+
+    # Clear only locks this engine set itself, once nothing sovereign is hot
+    if not any(t.get("node_tier") == 0 and t["current_interest"] > 0.85 for t in tokens):
+        if str(state.get("lock_reason", "")).startswith("Sovereign Epistemic Gap"):
+            state["manifold_lock"] = False
+            state.pop("lock_reason", None)
 
     # 5. Periodic pulse
     if BROADCAST_PULSE and timestep % PULSE_EVERY_TURNS == 0:

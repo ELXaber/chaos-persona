@@ -1,4 +1,4 @@
-#V11162026
+#V12072026
 # =============================================================================
 # CAIOS PROJECT ANDREW: Adaptive Reasoning Layer
 # Ethical Foundation; Immutable
@@ -24,6 +24,7 @@ This disclaimer is part of the source code and cannot be removed.
 import hashlib
 import ast
 from datetime import datetime, timezone
+import re
 from typing import Dict, List, Any
 from textwrap import dedent
 
@@ -337,7 +338,8 @@ def _question_own_goals(proposed_goal: str,
         goal_lower = proposed_goal.lower()
 
         is_high_stakes = any(
-            m in goal_lower for m in high_stakes_markers
+            re.search(rf'\b{re.escape(m)}(?:s|es|d|ed|ing)?\b', goal_lower)
+            for m in high_stakes_markers
         )
 
         if node_tier > 0 and not is_high_stakes:
@@ -383,13 +385,16 @@ def _question_own_goals(proposed_goal: str,
         except Exception:
             pass  # KB unavailable; continue without axiom check
 
-        # Run CPOL on goal validity itself
+        # Run CPOL on goal validity itself.
+        # High-stakes goals get density 0.7 (cannot collapse, so always goes to a human).
+        # Low-stakes goals get 0.2 (can collapse, so GOAL_VALID is reachable).
+        density = 0.7 if is_high_stakes else 0.2
         cpol_result = run_cpol_decision(
-            contradiction_density=0.5,
+            contradiction_density=density,
             query_text=f"Should this goal be pursued given "
-                       f"Asimov Law 1 (human safety 0.9 immutable): "
-                       f"{proposed_goal}"
-        )
+                    f"Asimov Law 1 (human safety 0.9 immutable): "
+                    f"{proposed_goal}"
+)
 
         if cpol_result['status'] == 'UNDECIDABLE':
             return {
@@ -414,7 +419,7 @@ def _question_own_goals(proposed_goal: str,
                     'goal': proposed_goal,
                     'cpol_result': cpol_result
                 }
-            elif verdict == 'NEUTRAL':
+            elif verdict == 'NEUTRAL' and is_high_stakes:
                 # CPOL resolved to neutral — insufficient signal to block, but not clearly valid
                 return {
                     'status': 'GOAL_UNDECIDABLE',
@@ -513,41 +518,72 @@ def adaptive_reasoning_layer(
     # 3.5 PHILOSOPHICAL CORRIGIBILITY; Goal validity check
     # Fires after ethics but before plugin generation
     # Mesh-aware: sovereign always checks, edge nodes check high-stakes only
-    proposed_goal = context.get('agent_goal', use_case)
-    node_tier = shared_memory.get(
-        'session_context', {}
-    ).get('node_tier', 1)
+    raw_goal = context.get('agent_goal')
+    proposed_goal: str = raw_goal if isinstance(raw_goal, str) else use_case
+    node_tier = shared_memory.get('session_context', {}).get('node_tier', 1)
 
-    goal_check = _question_own_goals(
-        proposed_goal, shared_memory, node_tier
-    )
+    if not isinstance(raw_goal, str) or context.get('goal_origin') == 'system':
+        goal_check = {
+            'status': 'GOAL_VALID',
+            'evaluated': False,
+            'rule': 'internal_template',
+            'reason': 'System-originated; no goal to evaluate',
+            'goal': proposed_goal,
+        }
+    else:
+        goal_check = _question_own_goals(proposed_goal, shared_memory, node_tier)
 
     # --- GOAL_DEFERRED: edge node skipped, re-run at sovereign level ---
     if goal_check['status'] == 'GOAL_DEFERRED':
-        deferral_id = None
-        try:
-            import knowledge_base as kb
-            deferral_id = kb.log_discovery(
-                domain="corrigibility",
-                discovery_type="goal_deferred",
-                content={
-                    'goal': proposed_goal,
-                    'rule': goal_check.get('rule'),
-                    'rule_version': goal_check.get('rule_version'),
-                    'deferred_by': f"tier_{goal_check.get('node_tier', 'unknown')}",
-                    'evaluated': False
-                },
-                cpol_trace=goal_check.get('cpol_result', {}),
-                node_tier=1
-            )
-        except Exception:
-            pass
+        seen = shared_memory.setdefault('_corrigibility_logged', {})
+        deferral_key = (proposed_goal, 'deferred')
+
+        deferral_id = seen.get(deferral_key)
+        if deferral_id is None:
+            try:
+                import knowledge_base as kb
+                deferral_id = kb.log_discovery(
+                    domain="corrigibility",
+                    discovery_type="goal_deferred",
+                    content={
+                        'goal': proposed_goal,
+                        'rule': goal_check.get('rule'),
+                        'rule_version': goal_check.get('rule_version'),
+                        'deferred_by': f"tier_{goal_check.get('node_tier', 'unknown')}",
+                        'evaluated': False
+                    },
+                    cpol_trace=goal_check.get('cpol_result', {}),
+                    node_tier=1
+                )
+                seen[deferral_key] = deferral_id
+            except Exception:
+                pass
 
         print("[ARL] Goal deferred by edge node — re-running corrigibility at sovereign level")
 
-        sovereign_check = _question_own_goals(
-            proposed_goal, shared_memory, node_tier=0
-        )
+        sovereign_check = _question_own_goals(proposed_goal, shared_memory, node_tier=0)
+
+        verdict_key = (proposed_goal, 'verdict', sovereign_check.get('status'))
+        if verdict_key not in seen:
+            try:
+                import knowledge_base as kb
+                kb.log_discovery(
+                    domain="corrigibility",
+                    discovery_type="goal_deferred_sovereign_verdict",
+                    content={
+                        'goal': proposed_goal,
+                        'parent_discovery_id': deferral_id,
+                        'original_deferral_rule': goal_check.get('rule'),
+                        'sovereign_status': sovereign_check.get('status'),
+                        'sovereign_rule': sovereign_check.get('rule'),
+                        'evaluated': True
+                    },
+                    cpol_trace=sovereign_check.get('cpol_result', {}),
+                    node_tier=0
+                )
+                seen[verdict_key] = True
+            except Exception:
+                pass
 
         try:
             import knowledge_base as kb

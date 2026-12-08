@@ -1,4 +1,4 @@
-#V11272026
+#V12072026
 # =============================================================================
 # CAIOS PROJECT ANDREW: Agent Designer Plugin (KB-Integrated)
 # Logs discoveries and checks knowledge base before creating specialists
@@ -139,7 +139,8 @@ def design_agent(
     tools: List[str] | None = None,
     safety_multiplier: float = 1.0,
     shared_memory: Dict | None = None,
-    node_tier: int = 1  # Default to edge
+    node_tier: int = 1,  # Default to edge
+    goal_origin: str = 'system'
 ) -> Dict[str, Any]:
     """
     One function to rule them all.
@@ -182,6 +183,7 @@ def design_agent(
 
     context = {
         'agent_goal': goal,  # This contains the Sovereign Axioms if tier=0
+        'goal_origin': goal_origin,
         'traits': traits or {'intelligence': 0.9, 'honesty': 1.0, 'caution': 0.8},
         'tools': tools or ['web_search', 'semantic_fetch', 'browser_interact', 'windows_mcp', 'code_execution', 'memory', 'cpol'],
         'safety_multiplier': safety_multiplier,
@@ -235,6 +237,7 @@ def design_agent(
 
         specialist_context = {
             'agent_goal': f"Specialist researcher for domain: {domain}",
+            'goal_origin': goal_origin,
             'traits': specialist_traits,
             'tools': ['web_search', 'code_execution', 'memory', 'cpol', 'browse_page'],
             'safety_multiplier': 0.9,

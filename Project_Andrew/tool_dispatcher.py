@@ -1,4 +1,4 @@
-#V12022026
+#V12072026
 # =============================================================================
 # CAIOS PROJECT ANDREW: Tool Dispatcher
 # Intercepts LLM output for structured tool calls and routes them to the
@@ -164,6 +164,13 @@ def _handle_search_files(attrs: Dict, controller) -> str:
         return f"[TOOL RESULT] mcp_search: invalid pattern ({e})"
     return f"[TOOL RESULT] mcp_search({root}, {pattern}): {len(found)} match(es)\n" + "\n".join(found)
 
+def _system_name(shared_memory: Dict) -> str:
+    ident = shared_memory.get('system_identity')
+    data = getattr(ident, 'identity_data', None)
+    if data is None:
+        data = ident if isinstance(ident, dict) else {}
+    return data.get('system_id') or 'Assistant'
+
 # =============================================================================
 # Individual Tool Handlers
 # =============================================================================
@@ -195,6 +202,7 @@ def _handle_search_logs(attrs: Dict, shared_memory: Dict) -> str:
         return f"[TOOL RESULT] search_logs failed: Directory '{log_dir}' not found."
 
     active_user = shared_memory.get('active_user')
+    sys_name = _system_name(shared_memory)
     node_tier = shared_memory.get('session_context', {}).get('node_tier', 1)
     scope_all = attrs.get('scope', '').lower() == 'all' and node_tier == 0
 
@@ -234,7 +242,7 @@ def _handle_search_logs(attrs: Dict, shared_memory: Dict) -> str:
                                     f"[{rel_path} | {entry.get('timestamp', 'unknown time')} | "
                                     f"{entry.get('user_id', 'unknown user')}]\n"
                                     f"  User: {user_text[:300]}\n"
-                                    f"  Andrew: {andrew_text[:300]}"
+                                    f"  {sys_name}: {andrew_text[:300]}"
                                 )
                                 if len(results) >= max_matches:
                                     return

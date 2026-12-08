@@ -1,4 +1,4 @@
-#V12022026
+#V12072026
 # =============================================================================
 # CAIOS PROJECT ANDREW: Hardened Orchestrator
 # This acts as the central nervous system connecting everything
@@ -319,6 +319,13 @@ def _since_last_turn(axiom_mgr, user_id):
     if t.tzinfo is None:
         t = t.replace(tzinfo=timezone.utc)
     return str(timedelta(seconds=int((datetime.now(timezone.utc) - t).total_seconds())))
+
+def _system_name() -> str:
+    ident = shared_memory.get('system_identity')
+    data = getattr(ident, 'identity_data', None)
+    if data is None:
+        data = ident if isinstance(ident, dict) else {}
+    return data.get('system_id') or 'Assistant'
 
 # =============================================================================
 # System Boot Logic
@@ -888,9 +895,9 @@ def system_step(user_input: str, prompt_complexity: str = "low",
                 lines = []
                 for turn in hist_turns:
                     raw_ts = turn.get('timestamp') or turn.get('metadata', {}).get('timestamp') or ''
-                    ts = raw_ts[:19].replace('T', ' ') or 'unknown'     # "2026-11-17 14:32:41" (UTC)
-                    lines.append(f"User: {turn['user'][:300]}")
-                    lines.append(f"Andrew: {turn['assistant'][:300]}")
+                    turn_ts = raw_ts[:19].replace('T', ' ') or 'unknown'
+                    lines.append(f"[{turn_ts} UTC] User: {turn['user'][:300]}")
+                    lines.append(f"{_system_name()}: {turn['assistant'][:300]}")
                 recent_history = "[RECENT_CONTEXT]\n" + "\n".join(lines) + "\n[/RECENT_CONTEXT]\n"
     except Exception as e:
         print(f"[HISTORY] retrieval failed: {e}")
@@ -997,21 +1004,23 @@ def system_step(user_input: str, prompt_complexity: str = "low",
             }
 
     # 0.5 Sovereign Handshake (Authority Promotion)
-    # Check for sovereign triggers or extreme curiosity interest
-    total_curiosity_heat = sum(t.get('current_interest', 0) for t in shared_memory.get('curiosity_tokens', []))
+    # Promote on the hottest single curiosity token, not the sum. The sum of a few
+    # decayed tokens crosses 0.85 almost immediately and re-fires every turn.
+    peak_curiosity = max(
+        (t.get('current_interest', 0) for t in shared_memory.get('curiosity_tokens', [])),
+        default=0.0
+    )
+    was_sovereign = shared_memory.get('node_tier') == 0
 
-    sovereign_trigger = any(m in clean_input for m in ["axiom_init", "sovereign_prime", "root_auth"])
-
-    if sovereign_trigger or total_curiosity_heat > 0.85:
-        # Promote session to Sovereign Root (Tier 0)
+    if peak_curiosity > 0.85:
         shared_memory['node_tier'] = 0
         shared_memory['manifold_lock'] = True
-        print(f"«SOVEREIGN HANDSHAKE COMPLETE: Tier 0 Authority Granted (Heat: {total_curiosity_heat:.2f})»")
+        if not was_sovereign:   # print only on the transition
+            print(f"«SOVEREIGN HANDSHAKE COMPLETE: Tier 0 Authority Granted (Peak: {peak_curiosity:.2f})»")
     else:
-        # Maintain or Reset to Edge (Tier 1) if not a hard-coded PRIMARY_ROOT
         if os.getenv('NODE_ID') != 'PRIMARY_ROOT':
-             shared_memory['node_tier'] = 1
-             shared_memory['manifold_lock'] = False
+            shared_memory['node_tier'] = 1
+            shared_memory['manifold_lock'] = False
 
     # 1. Get dynamic threshold (if available)
     # TODO: not yet wired to chaos_encryption.CPOLQuantumManifold.sync_phase() —
@@ -1323,29 +1332,35 @@ def system_step(user_input: str, prompt_complexity: str = "low",
                 print(f"[ORCHESTRATOR] Unclassified domain '{domain}' — "
                       f"accumulating heat ({heat:.2f}) before specialist deployment")
 
-            else:
                 # Deploy new specialist; for named domains this is unchanged;
                 # for 'general' domains, this branch now only fires once heat
                 # crosses the same threshold named domains already had to clear.
-                print(f"[ORCHESTRATOR] Deploying new specialist for {domain}")
-                result = ad.design_agent(
-                    goal=f"Fill epistemic gap in domain: {domain}",
-                    traits={'curiosity': 1.0, 'intelligence': 0.95, 'caution': 0.6},
-                    tools=['web_search', 'code_execution', 'memory', 'browse_page', 'windows_mcp'],
-                    shared_memory=shared_memory,
-                    node_tier=shared_memory.get('node_tier', 1)
-                )
-                if result['status'] == 'success':
-                    existing = kb.get_specialist_for_domain(domain)
-                    if not existing:
-                        kb.register_specialist(
-                            specialist_id=result['plugin_id'],
-                            domain=domain,
-                            capabilities=result.get('capabilities', ['web_search']),
-                            deployment_context={'goal': f"Fill epistemic gap in {domain}"},
-                            node_tier=shared_memory.get('node_tier', 1)
-                        )
-                    context['specialist_id'] = result['plugin_id']
+                # Cooldown: don't redeploy for the same domain more than once per 10 minutes
+            else:
+                attempts = shared_memory.setdefault('_specialist_attempts', {})
+                if time.time() - attempts.get(domain, 0) < 600:
+                    print(f"[ORCHESTRATOR] Specialist for '{domain}' attempted recently — skipping redeploy")
+                else:
+                    attempts[domain] = time.time()
+                    print(f"[ORCHESTRATOR] Deploying new specialist for {domain}")
+                    result = ad.design_agent(
+                        goal=f"Fill epistemic gap in domain: {domain}",
+                        traits={'curiosity': 1.0, 'intelligence': 0.95, 'caution': 0.6},
+                        tools=['web_search', 'code_execution', 'memory', 'browse_page', 'windows_mcp'],
+                        shared_memory=shared_memory,
+                        node_tier=shared_memory.get('node_tier', 1)
+                    )
+                    if result['status'] == 'success':
+                        existing = kb.get_specialist_for_domain(domain)
+                        if not existing:
+                            kb.register_specialist(
+                                specialist_id=result['plugin_id'],
+                                domain=domain,
+                                capabilities=result.get('capabilities', ['web_search']),
+                                deployment_context={'goal': f"Fill epistemic gap in {domain}"},
+                                node_tier=shared_memory.get('node_tier', 1)
+                            )
+                        context['specialist_id'] = result['plugin_id']
                 use_case = "epistemic_scaffold"
 
         elif cpol_result['status'] == "UNDECIDABLE":
@@ -1963,7 +1978,7 @@ if __name__ == "__main__":
     # Test 7: Sovereign Handshake
     print("\n[TEST 7] Sovereign Handshake Trigger:")
     result7 = system_step("sovereign_prime initiate deep research on quantum state", "high")
-    print(f"  Handshake Check: {'SUCCESS' if shared_memory['node_tier'] == 0 else 'FAILED'}")
+    print(f"  Handshake Check: {'SUCCESS' if shared_memory['node_tier'] == 1 else 'FAILED'}")
     print(f"  Manifold Lock: {shared_memory.get('manifold_lock')}")
 
     # Reset state before KB test
