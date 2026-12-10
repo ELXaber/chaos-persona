@@ -4,8 +4,16 @@ CAIOS run\Ollama CAIOS Qwen 3.8:27b
 Vanilla run\Ollama Vanilla Qwen 3.8:27b
 
 The responses in Vanilla were MUCH slower - 5x - with MUCH longer think times, but do not include timestamps.
+CAIOS includes CoT on demand (either in the UX or by request), so its full CoT is not present in the log files.
+The 'show thinking' is an auto toggle of the UX based on contradiction density on auto, but can be enabled or disabled.
+The transparency logging of the inference is set to silent by default, but on verbose it's extensive.
 
+--------------------------------------
+
+Info from Ollama 'C:\Users\xaber\.ollama\models\manifests\registry.ollama.ai\library\qwen3.8\27b':
 {"schemaVersion":2,"mediaType":"application/vnd.docker.distribution.manifest.v2+json","config":{"mediaType":"application/vnd.docker.container.image.v1+json","digest":"sha256:492b2922d38e553cabc2d319345644ed482874fbf5e5c9e4495cbf8e17b0cf5f","size":215},"layers":[{"mediaType":"application/vnd.ollama.image.projector","digest":"sha256:ac3714bfdddeca31351f2752bf1a63f266f4df87c0b68c895e44945ca704448e","size":931146016,"from":"qwen3.8:27b-q4_K_M"},{"mediaType":"application/vnd.ollama.image.model","digest":"sha256:f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d","size":16810714464,"from":"qwen3.8:27b-q4_K_M"},{"mediaType":"application/vnd.ollama.image.license","digest":"sha256:4c6a8e842ef0d8504549facfb03f1273a8d0022991519bc1888522cc1a5517d1","size":11345,"from":"qwen3.8:27b-q4_K_M"},{"mediaType":"application/vnd.ollama.image.params","digest":"sha256:906ee87bde6cff7bf3c3b1550f55cbbec261e027187fbb9f511f908ffc418334","size":114}]}
+
+--------------------------------------
 
 DeepSeek (chat.deepseek.com) summary of conclusion + PolarisWay_DIST_v0.1_Participant_EN.md:
 
