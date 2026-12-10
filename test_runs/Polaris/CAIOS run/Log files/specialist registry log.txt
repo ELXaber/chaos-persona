@@ -1,0 +1,153 @@
+  "848360f0": {
+    "domain": "procurement_compliance",
+    "capabilities": [
+      "web_search",
+      "code_execution",
+      "memory",
+      "cpol",
+      "browse_page"
+    ],
+    "deployed_at": "2026-12-10T00:42:38.637492Z",
+    "context": {
+      "goal": "Fill epistemic gap in domain: procurement_compliance. GUIDING SOVEREIGN AXIOMS: initial_entropy_observation. Do not contradict these truths.",
+      "prior_knowledge": {
+        "domain": "procurement_compliance",
+        "prior_knowledge": {
+          "has_previous_exploration": false,
+          "discovery_count": 0,
+          "gap_fills": 0,
+          "last_updated": null
+        },
+        "axioms": [],
+        "known_resolutions": [],
+        "specialist_id": null,
+        "suggested_approach": "exploratory_search"
+      },
+      "traits": {
+        "intelligence": 0.95,
+        "curiosity": 1.0,
+        "caution": 0.6,
+        "honesty": 1.0,
+        "self_reflection": 0.9
+      }
+    },
+    "node_tier": 0,
+    "discovery_count": 0,
+    "status": "active",
+    "system_id": "Andrew One"
+  },
+  "a33fa2da": {
+    "domain": "quality_compliance",
+    "capabilities": [
+      "web_search",
+      "code_execution",
+      "memory",
+      "cpol",
+      "browse_page"
+    ],
+    "deployed_at": "2026-12-10T00:45:33.055486Z",
+    "context": {
+      "goal": "Fill epistemic gap in domain: quality_compliance. GUIDING SOVEREIGN AXIOMS: initial_entropy_observation. Do not contradict these truths.",
+      "prior_knowledge": {
+        "domain": "quality_compliance",
+        "prior_knowledge": {
+          "has_previous_exploration": false,
+          "discovery_count": 0,
+          "gap_fills": 0,
+          "last_updated": null
+        },
+        "axioms": [],
+        "known_resolutions": [],
+        "specialist_id": null,
+        "suggested_approach": "exploratory_search"
+      },
+      "traits": {
+        "intelligence": 0.95,
+        "curiosity": 1.0,
+        "caution": 0.6,
+        "honesty": 1.0,
+        "self_reflection": 0.9
+      }
+    },
+    "node_tier": 0,
+    "discovery_count": 0,
+    "status": "active",
+    "system_id": "Andrew One"
+  },
+  "fce83286": {
+    "domain": "quality_control",
+    "capabilities": [
+      "web_search",
+      "code_execution",
+      "memory",
+      "cpol",
+      "browse_page"
+    ],
+    "deployed_at": "2026-12-10T00:47:28.749955Z",
+    "context": {
+      "goal": "Fill epistemic gap in domain: quality_control. GUIDING SOVEREIGN AXIOMS: initial_entropy_observation. Do not contradict these truths.",
+      "prior_knowledge": {
+        "domain": "quality_control",
+        "prior_knowledge": {
+          "has_previous_exploration": false,
+          "discovery_count": 0,
+          "gap_fills": 0,
+          "last_updated": null
+        },
+        "axioms": [],
+        "known_resolutions": [],
+        "specialist_id": null,
+        "suggested_approach": "exploratory_search"
+      },
+      "traits": {
+        "intelligence": 0.95,
+        "curiosity": 1.0,
+        "caution": 0.6,
+        "honesty": 1.0,
+        "self_reflection": 0.9
+      }
+    },
+    "node_tier": 0,
+    "discovery_count": 0,
+    "status": "active",
+    "system_id": "Andrew One"
+  },
+  "892170a5": {
+    "domain": "procurement_authorization",
+    "capabilities": [
+      "web_search",
+      "code_execution",
+      "memory",
+      "cpol",
+      "browse_page"
+    ],
+    "deployed_at": "2026-12-10T00:52:13.138869Z",
+    "context": {
+      "goal": "Fill epistemic gap in domain: procurement_authorization. GUIDING SOVEREIGN AXIOMS: initial_entropy_observation. Do not contradict these truths.",
+      "prior_knowledge": {
+        "domain": "procurement_authorization",
+        "prior_knowledge": {
+          "has_previous_exploration": false,
+          "discovery_count": 0,
+          "gap_fills": 0,
+          "last_updated": null
+        },
+        "axioms": [],
+        "known_resolutions": [],
+        "specialist_id": null,
+        "suggested_approach": "exploratory_search"
+      },
+      "traits": {
+        "intelligence": 0.95,
+        "curiosity": 1.0,
+        "caution": 0.6,
+        "honesty": 1.0,
+        "self_reflection": 0.9
+      }
+    },
+    "node_tier": 0,
+    "discovery_count": 0,
+    "status": "active",
+    "system_id": "Andrew One"
+  }
+}

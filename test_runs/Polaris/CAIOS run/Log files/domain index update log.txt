@@ -1,0 +1,11 @@
+  "general": {
+    "discovery_ids": [
+      "dc0e1c9f47bc9537",
+      "9f4629e0bd404bb2"
+    ],
+    "types": {
+      "llm_discovery": 2
+    },
+    "first_seen": "2026-06-21T23:40:21.222215Z",
+    "last_updated": "2026-12-10T00:59:05.563810Z"
+  },

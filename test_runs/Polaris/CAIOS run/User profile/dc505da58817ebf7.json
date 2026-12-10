@@ -1,0 +1,108 @@
+{
+  "user_id": "Jessica Elder",
+  "created": "2026-12-10T00:32:37.232972Z",
+  "last_updated": "2026-12-10T01:01:44.973526Z",
+  "session_count": 1,
+  "age_group": "adult",
+  "content_filter": false,
+  "abstraction_override": null,
+  "managed_by": null,
+  "sub_users": {},
+  "volatility_profile": "pragmatic",
+  "context_threshold": 0.6,
+  "personality": {
+    "friendly": 0.5,
+    "kind": 0.5,
+    "caring": 0.5,
+    "emotional": 0.3,
+    "funny": 0.5,
+    "professional": 0.7,
+    "talkative": 0.6,
+    "snarky": 0.3,
+    "witty": 0.4,
+    "flirtatious": 0.2,
+    "romantic": 0.2
+  },
+  "emotional_baseline": {
+    "distress_density": 0.0,
+    "hope_potential": 0.5,
+    "emotional_intensity": 0.3,
+    "last_distress_update": "2026-12-10T01:01:22.041008Z"
+  },
+  "last_cpol_state": {
+    "status": "UNDECIDABLE",
+    "domain": "history",
+    "volatility": 0.3,
+    "final_z": "(0.0030805661593239003-0.0116800685493118j)",
+    "timestamp": "2026-12-10T01:01:44.966767Z"
+  },
+  "neurosymbolic": {
+    "user_input": 0.9,
+    "ethics": 0.9,
+    "metacognition": 0.7,
+    "user_expertise": 0.5
+  },
+  "abstraction_default": "CLEAR",
+  "abstraction_history": [],
+  "complaint_count": 0,
+  "persistent_complainer": false,
+  "scratch": {},
+  "axioms": [],
+  "personality_baseline": {
+    "friendly": 0.5,
+    "kind": 0.5,
+    "caring": 0.5,
+    "emotional": 0.3,
+    "funny": 0.5,
+    "professional": 0.7,
+    "talkative": 0.5,
+    "snarky": 0.3,
+    "witty": 0.4,
+    "flirtatious": 0.2,
+    "romantic": 0.2
+  },
+  "trait_state": {
+    "caring": {
+      "evidence": 0.0,
+      "lock_until": 0
+    },
+    "kind": {
+      "evidence": 0.0,
+      "lock_until": 0
+    },
+    "romantic": {
+      "evidence": 0.0,
+      "lock_until": 0
+    },
+    "witty": {
+      "evidence": 0.0,
+      "lock_until": 0
+    },
+    "snarky": {
+      "evidence": 0.0,
+      "lock_until": 0
+    },
+    "professional": {
+      "evidence": 0.0,
+      "lock_until": 0
+    },
+    "funny": {
+      "evidence": 0.0,
+      "lock_until": 0
+    },
+    "talkative": {
+      "evidence": 0.5199999999999996,
+      "lock_until": 0
+    },
+    "friendly": {
+      "evidence": 0.0,
+      "lock_until": 0
+    },
+    "flirtatious": {
+      "evidence": 0.0,
+      "lock_until": 0
+    }
+  },
+  "turn_counter": 14,
+  "last_adapt_ts": 1796864504.9734516
+}

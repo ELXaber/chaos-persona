@@ -1,0 +1,1 @@
+{"timestamp": "2026-12-10T00:59:05.557915Z", "domain": "general", "type": "llm_discovery", "content": {"summary": "", "confidence": 0.7, "source": "llm_tool_call"}, "specialist_id": "llm_direct", "node_tier": 1, "system_id": "Andrew One", "manifold_sig": "0xUNVERIFIED", "cpol_trace": {}, "version": "1.2", "discovery_id": "9f4629e0bd404bb2"}
