@@ -1,4 +1,4 @@
-#V11162026
+#V12102026
 # =============================================================================
 # CAIOS PROJECT ANDREW: Ollama / llama.cpp Configuration Bridge
 # Bridges CAIOS's ternary logic (CPOL) state to inference parameters.
@@ -11,7 +11,6 @@
 
 import importlib
 import json
-from multiprocessing import shared_memory
 import os
 import re
 import threading
@@ -37,6 +36,9 @@ LLAMA_CPP_URL     = "http://localhost:8080"             # llama.cpp server base
 IDENTITY_PATH     = "system_identity.json"
 CAIOS_PROMPT_PATH = "CAIOS.txt"
 
+DEFAULT_NUM_CTX = 32768
+MIN_NUM_CTX = 1024
+
 # Side-channel storage for token metrics (read by UI backend)
 llm_metrics: Dict[str, Any] = {
     "last_completion_tokens": 0,
@@ -55,7 +57,6 @@ def check_ollama_available() -> bool:
             return r.status == 200
     except Exception:
         return False
-
 
 def check_llamacpp_available() -> bool:
     """Check if a llama.cpp server is running."""
@@ -235,7 +236,28 @@ def _extract_model_size_b(model_name: str) -> float:
 
 def _ctx_for(model: str) -> int:
     b = _extract_model_size_b(model)
-    return 32768 if b >= 20 else 16384 if b >= 13 else 8192
+    base = DEFAULT_NUM_CTX if b >= 20 else 16384 if b >= 13 else 8192
+    return _resolve_num_ctx(model, base)
+
+
+def _resolve_num_ctx(model: str, default_ctx: Optional[int] = None) -> int:
+    """Compute context size, honoring CAIOS_NUM_CTX when set to a valid positive integer."""
+    if default_ctx is None:
+        b = _extract_model_size_b(model)
+        default_ctx = DEFAULT_NUM_CTX if b >= 20 else 16384 if b >= 13 else 8192
+
+    env_ctx = os.environ.get("CAIOS_NUM_CTX", "").strip()
+    if not env_ctx:
+        return default_ctx
+    try:
+        parsed = int(env_ctx)
+        if parsed >= MIN_NUM_CTX:
+            return parsed
+        print(f"[llm_config] CAIOS_NUM_CTX={parsed} below minimum ({MIN_NUM_CTX}); using {default_ctx}")
+    except ValueError:
+        print(f"[llm_config] Invalid CAIOS_NUM_CTX={env_ctx!r}; using {default_ctx}")
+    return default_ctx
+
 
 # =============================================================================
 # Multi-Model Routing (Optional)
@@ -323,6 +345,7 @@ def get_cpol_ollama_params(
         prompt_limit, num_ctx = 12000, 16384
     else:
         prompt_limit, num_ctx = 8000, 8192
+    num_ctx = _resolve_num_ctx(model, num_ctx)
 
     options = {
         "temperature": round(temperature, 2),

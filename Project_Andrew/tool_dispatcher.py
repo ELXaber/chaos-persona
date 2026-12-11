@@ -1,4 +1,4 @@
-#V12072026
+#V12102026
 # =============================================================================
 # CAIOS PROJECT ANDREW: Tool Dispatcher
 # Intercepts LLM output for structured tool calls and routes them to the
@@ -424,16 +424,30 @@ def _handle_execute_script(attrs: Dict, controller) -> str:
     return f"[TOOL RESULT] execute_script failed: {result.get('error', result.get('reason', 'unknown'))}"
 
 def _handle_kb_write(attrs: Dict, shared_memory: Dict) -> str:
-    """Write a discovery to the knowledge base."""
+    """Write a discovery to the knowledge base with input and authority guardrails."""
     try:
         import knowledge_base as kb
-        domain = attrs.get('domain', 'general')
-        discovery_type = attrs.get('type', 'llm_discovery')
-        summary = attrs.get('summary', '')
-        confidence = float(attrs.get('confidence', '0.7'))
-        node_tier = int(attrs.get('tier', str(
-            shared_memory.get('session_context', {}).get('node_tier', 1)
-        )))
+
+        summary = attrs.get('summary', '').strip()
+        if len(summary) < 10:
+            return "[TOOL RESULT] kb_write rejected: a non-empty summary (at least 10 chars) is required. Nothing was written."
+
+        domain = attrs.get('domain', 'general').strip().lower() or 'general'
+        if domain.startswith(('axiom_', 'corrigibility', 'system_')):
+            return f"[TOOL RESULT] kb_write rejected: domain '{domain}' is reserved. Nothing was written."
+
+        discovery_type = attrs.get('type', 'llm_discovery').strip() or 'llm_discovery'
+
+        raw_conf = attrs.get('confidence', '0.5')
+        try:
+            confidence = float(raw_conf)
+            if confidence != confidence:  # NaN guard
+                confidence = 0.5
+        except (ValueError, TypeError):
+            confidence = 0.5
+        confidence = max(0.0, min(0.7, confidence))  # model cannot self-certify above 0.7
+
+        node_tier = 1  # ignore any tier= attribute supplied in the tool tag
 
         discovery_id = kb.log_discovery(
             domain=domain,

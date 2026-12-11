@@ -1,4 +1,4 @@
-#V11172026
+#V12102026
 # =============================================================================
 # CAIOS PROJECT ANDREW: Axiom Manager & Temporal Update Pipeline
 # Purpose: Enable local knowledge updates that override model training data without retraining. Kills the data center requirement.
@@ -350,6 +350,10 @@ class AxiomManager:
         """
         Store a conversation turn for context continuity.
         Used by orchestrator to retain history across sessions.
+
+        # Two-tier persistence:
+        # 1. _save_conversation_history() writes bounded rolling window -> knowledge_base/conversation_history.json (read by orchestrator._build_recent_context)
+        # 2. Below block appends full permanent transcript -> knowledge_base/conversation_log.jsonl (searched by search_logs / grep)
 
         Args:
             user_message: User's input

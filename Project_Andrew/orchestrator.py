@@ -1,4 +1,4 @@
-#V12072026
+#V12102026
 # =============================================================================
 # CAIOS PROJECT ANDREW: Hardened Orchestrator
 # This acts as the central nervous system connecting everything
@@ -319,6 +319,26 @@ def _since_last_turn(axiom_mgr, user_id):
     if t.tzinfo is None:
         t = t.replace(tzinfo=timezone.utc)
     return str(timedelta(seconds=int((datetime.now(timezone.utc) - t).total_seconds())))
+
+HISTORY_CHAR_BUDGET = 24000
+# Reads rolling window from knowledge_base/conversation_history.json (full archive lives in conversation_log.jsonl)
+def _build_recent_context(axiom_mgr, user_id, budget: int = HISTORY_CHAR_BUDGET) -> str:
+    """Newest-first, whole turns, any domain, within a character budget."""
+    pool = axiom_mgr.get_relevant_history(domain=None, limit=40, user_id=user_id)
+    name = _system_name()
+    blocks, used = [], 0
+    for turn in reversed(pool):
+        raw_ts = turn.get('timestamp') or ''
+        turn_ts = raw_ts[:19].replace('T', ' ') or 'unknown'
+        block = (f"[{turn_ts} UTC] User: {turn['user']}\n"
+                 f"{name} (earlier reply, may contain errors): {turn['assistant']}")
+        if blocks and used + len(block) > budget:
+            break
+        blocks.append(block)
+        used += len(block)
+    if not blocks:
+        return ""
+    return "[RECENT_CONTEXT]\n" + "\n".join(reversed(blocks)) + "\n[/RECENT_CONTEXT]\n"
 
 def _system_name() -> str:
     ident = shared_memory.get('system_identity')
@@ -883,22 +903,9 @@ def system_step(user_input: str, prompt_complexity: str = "low",
     recent_history = ""
     try:
         if AMGR_AVAILABLE and shared_memory.get('axiom_manager'):
-            axiom_mgr = shared_memory['axiom_manager']
-            detected_domain = (shared_memory.get('last_cpol_result') or {}).get('domain', 'general')
-            hist_turns = axiom_mgr.get_relevant_history(
-                detected_domain, limit=6, user_id=shared_memory.get('active_user')
-            )
-            print(f"[HISTORY] domain={detected_domain} "
-                  f"user={shared_memory.get('active_user')} "
-                  f"turns={len(hist_turns) if hist_turns else 0}")
-            if hist_turns:
-                lines = []
-                for turn in hist_turns:
-                    raw_ts = turn.get('timestamp') or turn.get('metadata', {}).get('timestamp') or ''
-                    turn_ts = raw_ts[:19].replace('T', ' ') or 'unknown'
-                    lines.append(f"[{turn_ts} UTC] User: {turn['user'][:300]}")
-                    lines.append(f"{_system_name()}: {turn['assistant'][:300]}")
-                recent_history = "[RECENT_CONTEXT]\n" + "\n".join(lines) + "\n[/RECENT_CONTEXT]\n"
+            recent_history = _build_recent_context(
+                shared_memory['axiom_manager'], shared_memory.get('active_user'))
+            print(f"[HISTORY] chars={len(recent_history)}")
     except Exception as e:
         print(f"[HISTORY] retrieval failed: {e}")
 
@@ -1530,6 +1537,17 @@ def system_step(user_input: str, prompt_complexity: str = "low",
             )
 
             enriched_query = cpol_context + arl_context + recent_history + user_input
+
+            try:
+                with open(os.path.join('logs', 'prompt_trace.jsonl'), 'a', encoding='utf-8') as _f:
+                    _f.write(json.dumps({
+                        'ts': time.time(), 'timestep': ts, 'user_id': shared_memory.get('active_user'),
+                        'chars': len(enriched_query),
+                        'sha256': hashlib.sha256(enriched_query.encode()).hexdigest()[:16],
+                        'enriched_query': enriched_query,
+                    }) + '\n')
+            except Exception:
+                pass
 
             if images:
                 shared_memory['_current_images'] = images
