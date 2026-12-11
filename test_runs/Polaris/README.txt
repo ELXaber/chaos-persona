@@ -1,3 +1,4 @@
+Attribution to Chris & PolarisWay for assistance with the benchmark and results:
 Test: benchmark and results\PolarisWay_DIST_v0.1_Participant_EN.md
 Results: benchmark and results\PolarisWay_CAIOS_DIST_v0.1_Review_EN.docx.md
 
