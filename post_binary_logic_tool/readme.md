@@ -1,9 +1,9 @@
 #V12122026
-# CAIOS CPOL - Post-Binary Logic Tool
-# Copyright (c) 2025 Jonathan Schack (EL_Xaber) jon@cai-os.com
-# Patent Pending: US Application 19/390,493 (Entropy-Driven Adaptive AI Transparency, filed Nov 15, 2025).
+# CAIOS CPOL - Post-Binary Logic Tool - Copyright (c) 2025 Jonathan Schack (EL_Xaber) jon@cai-os.com
+# Patent Pending: US Application 19/433,771 (Ternary Oscillating Logic for Binary Systems, filed Dec 27, 2025).
 # Use of CAIOS as a computational or reasoning aid does not confer authorship, inventorship, or discovery credit to automated systems or their operators beyond standard tool usage.
-# See https://github.com/ELXaber/chaos-persona/blob/main/Project_Andrew/LICENSE.txt for details of use.
+
+See https://github.com/ELXaber/chaos-persona/blob/main/Project_Andrew/LICENSE.txt for details of use.
 
 
 Here's the deterministic arithmetic you can reproduce in a terminal window with just Python; no LLM needed to prove the math.
