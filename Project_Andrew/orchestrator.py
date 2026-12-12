@@ -1,4 +1,4 @@
-#V12102026
+#V12112026
 # =============================================================================
 # CAIOS PROJECT ANDREW: Hardened Orchestrator
 # This acts as the central nervous system connecting everything
@@ -17,6 +17,7 @@ from typing import Optional, Dict, Any
 # Local Kernel Imports
 import re
 import importlib
+from llm_config import get_cpol_ollama_params
 import paradox_oscillator as cpol
 from paradox_oscillator import CPOL_Kernel
 import adaptive_reasoning as arl
@@ -321,6 +322,21 @@ def _since_last_turn(axiom_mgr, user_id):
     return str(timedelta(seconds=int((datetime.now(timezone.utc) - t).total_seconds())))
 
 HISTORY_CHAR_BUDGET = 24000
+
+def history_char_budget(preferred_model: Optional[str] = None,
+                        tool_addendum_chars: int = 3000,
+                        cap: int = 24000) -> int:
+    """Characters of conversation history that fit after system prompt and reply headroom."""
+    try:
+        p = get_cpol_ollama_params(preferred_model=preferred_model)
+        ctx = p["options"]["num_ctx"]
+        reserve = ctx // 4                                   # generation + thinking headroom
+        used = (len(p["system"]) + tool_addendum_chars) // 3 # ~3 chars/token, conservative
+        free_tokens = ctx - reserve - used - 500
+        return max(0, min(cap, free_tokens * 3))
+    except Exception:
+        return 6000
+
 # Reads rolling window from knowledge_base/conversation_history.json (full archive lives in conversation_log.jsonl)
 def _build_recent_context(axiom_mgr, user_id, budget: int = HISTORY_CHAR_BUDGET) -> str:
     """Newest-first, whole turns, any domain, within a character budget."""
@@ -905,6 +921,8 @@ def system_step(user_input: str, prompt_complexity: str = "low",
         if AMGR_AVAILABLE and shared_memory.get('axiom_manager'):
             recent_history = _build_recent_context(
                 shared_memory['axiom_manager'], shared_memory.get('active_user'))
+            budget=history_char_budget(shared_memory.get('preferred_model'))
+            recent_history = recent_history[-budget:]
             print(f"[HISTORY] chars={len(recent_history)}")
     except Exception as e:
         print(f"[HISTORY] retrieval failed: {e}")
