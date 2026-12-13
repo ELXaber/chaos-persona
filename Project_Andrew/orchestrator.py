@@ -1,4 +1,4 @@
-#V12112026
+#V12122026
 # =============================================================================
 # CAIOS PROJECT ANDREW: Hardened Orchestrator
 # This acts as the central nervous system connecting everything
@@ -17,7 +17,6 @@ from typing import Optional, Dict, Any
 # Local Kernel Imports
 import re
 import importlib
-from llm_config import get_cpol_ollama_params
 import paradox_oscillator as cpol
 from paradox_oscillator import CPOL_Kernel
 import adaptive_reasoning as arl
@@ -328,6 +327,7 @@ def history_char_budget(preferred_model: Optional[str] = None,
                         cap: int = 24000) -> int:
     """Characters of conversation history that fit after system prompt and reply headroom."""
     try:
+        from llm_config import get_cpol_ollama_params
         p = get_cpol_ollama_params(preferred_model=preferred_model)
         ctx = p["options"]["num_ctx"]
         reserve = ctx // 4                                   # generation + thinking headroom
@@ -920,9 +920,8 @@ def system_step(user_input: str, prompt_complexity: str = "low",
     try:
         if AMGR_AVAILABLE and shared_memory.get('axiom_manager'):
             recent_history = _build_recent_context(
-                shared_memory['axiom_manager'], shared_memory.get('active_user'))
-            budget=history_char_budget(shared_memory.get('preferred_model'))
-            recent_history = recent_history[-budget:]
+                shared_memory['axiom_manager'], shared_memory.get('active_user'),
+                budget=history_char_budget(shared_memory.get('preferred_model')))
             print(f"[HISTORY] chars={len(recent_history)}")
     except Exception as e:
         print(f"[HISTORY] retrieval failed: {e}")
