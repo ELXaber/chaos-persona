@@ -1,4 +1,4 @@
-#V11302026
+#V12142026
 # =============================================================================
 # CAIOS PROJECT ANDREW: GitHub update checker
 # Called by update.bat and update.sh
@@ -36,6 +36,7 @@ MANIFEST = [
     'knowledge_base.py',
     'kb_inspect.py',
     'kb_cleanup.py',
+    'kb_rechain.py',
     # OS and tool layer
     'os_control.py',
     'tool_dispatcher.py',

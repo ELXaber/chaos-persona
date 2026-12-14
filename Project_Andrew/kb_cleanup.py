@@ -1,4 +1,4 @@
-#V10282026
+#V12142026
 # =============================================================================
 # CAIOS PROJECT ANDREW: CAIOS Knowledge Base Cleanup & Validation Tool
 #
@@ -14,10 +14,13 @@
 
 # Examples:
 #  python kb_cleanup.py purge 8e9118581890b09d
-#  python kb_cleanup.py purge --pattern "yay_progress"
+#  python kb_cleanup.py purge --pattern "^axiom_ahh"
+#  python kb_cleanup.py purge --pattern "^corrigibility$"
 #  python kb_cleanup.py purge-specialist 730ae895
 #  python kb_cleanup.py purge-specialist --domain pokemon_singles_strategy
 #  python kb_cleanup.py sweep --fix
+#
+# Run kb_rechain.py after any purge to rebuild the integrity chain.
 #
 # Copyright (c) 2025 Jonathan Schack. License: GPL-3.0 -See LICENSE for details- Contact: X @el_xaber or cai-os.com
 # =============================================================================
@@ -456,7 +459,7 @@ Usage:
 
 Examples:
   python kb_cleanup.py purge 8e9118581890b09d
-  python kb_cleanup.py purge --pattern "yay_progress"
+  python kb_cleanup.py purge --pattern "^corrigibility$"
   python kb_cleanup.py purge --pattern "^axiom_ahh"
   python kb_cleanup.py sweep --fix
 """)

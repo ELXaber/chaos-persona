@@ -1,4 +1,4 @@
-#V12102026
+#V12142026
 # =============================================================================
 # CAIOS PROJECT ANDREW: Tool Dispatcher
 # Intercepts LLM output for structured tool calls and routes them to the
@@ -435,6 +435,8 @@ def _handle_kb_write(attrs: Dict, shared_memory: Dict) -> str:
         domain = attrs.get('domain', 'general').strip().lower() or 'general'
         if domain.startswith(('axiom_', 'corrigibility', 'system_')):
             return f"[TOOL RESULT] kb_write rejected: domain '{domain}' is reserved. Nothing was written."
+        if not re.fullmatch(r'[a-z][a-z0-9_]{2,59}', domain):
+            return "[TOOL RESULT] kb_write rejected: domain must be snake_case (3-60 chars). Nothing was written."
 
         discovery_type = attrs.get('type', 'llm_discovery').strip() or 'llm_discovery'
 
@@ -455,7 +457,8 @@ def _handle_kb_write(attrs: Dict, shared_memory: Dict) -> str:
             content={
                 'summary': summary,
                 'confidence': confidence,
-                'source': 'llm_tool_call'
+                'source': 'llm_tool_call',
+                'trust': 'unverified'
             },
             specialist_id='llm_direct',
             node_tier=node_tier
@@ -476,8 +479,9 @@ def _handle_kb_read(attrs: Dict) -> str:
         for d in discoveries[-5:]:  # last 5
             content = d.get('content', {})
             tier = "S" if d.get('node_tier', 1) == 0 else "E"
+            flag = " [unverified]" if d.get('specialist_id') == 'llm_direct' else ""
             summary_lines.append(
-                f"  [{tier}] {d['type']}: {content.get('summary', '')[:120]}"
+                f"  [{tier}] {d['type']}: {content.get('summary', '')[:120]}{flag}"
             )
         return f"[TOOL RESULT] kb_read({domain}) — {len(discoveries)} discoveries:\n" + "\n".join(summary_lines)
     except Exception as e:

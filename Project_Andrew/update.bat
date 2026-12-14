@@ -1,4 +1,4 @@
-@rem V11302026
+@rem V12142026
 @echo off
 setlocal EnableDelayedExpansion
 title CAIOS — Update Check
@@ -34,6 +34,7 @@ set FILES=^
     knowledge_base.py ^
     kb_inspect.py ^
     kb_cleanup.py ^
+    kb_rechain.py ^
     os_control.py ^
     search_engine.py ^
     abstraction_selector.py ^

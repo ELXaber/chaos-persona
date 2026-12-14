@@ -1,4 +1,4 @@
-#V12122026
+#V12132026
 # =============================================================================
 # CAIOS PROJECT ANDREW: Hardened Orchestrator
 # This acts as the central nervous system connecting everything
@@ -944,6 +944,8 @@ def system_step(user_input: str, prompt_complexity: str = "low",
                     'output': f"Specialist '{role}' for domain '{domain_arg}': {result.get('log', result)}"}
         if user_input.lower().startswith('/personality'):
             return handle_personality_command(user_input)
+        if user_input.lower().startswith('/lock'):
+            return handle_lock_command(user_input)
         cmd_result = handle_axiom_commands(user_input)
         if cmd_result['status'] != 'ERROR' or 'axiom' in user_input.lower():
             return cmd_result
@@ -1897,6 +1899,32 @@ def handle_personality_command(command: str) -> dict:
     shared_memory['personality_weights'] = new
     trait = next(iter(deltas))
     return {'status': 'SUCCESS', 'output': f"✓ {trait} set to {new[trait]:.1f}"}
+
+LOCK_ALIASES = {'l0': 'TECHNICAL', 'technical': 'TECHNICAL', 'l1': 'CLEAR', 'clear': 'CLEAR',
+                'l2': 'VICTORIAN', 'victorian': 'VICTORIAN', 'l3': 'CAVEMAN', 'caveman': 'CAVEMAN'}
+
+def handle_lock_command(command: str) -> dict:
+    """/lock <technical|clear|victorian|caveman|off|status>"""
+    uid = shared_memory.get('active_user', 'default')
+    try:
+        from user_profile_kb import load_user_profile
+        if load_user_profile(uid).get('age_group', 'adult') in ('child', 'teen'):
+            return {'status': 'ERROR', 'output': 'Style locks are not available on this profile.'}
+    except ImportError:
+        pass
+    parts = command.split(maxsplit=1)
+    arg = parts[1].strip().lower() if len(parts) > 1 else 'status'
+    locks = shared_memory.setdefault('abstraction_locks', {})
+    if arg in ('off', 'clear', 'none'):
+        locks.pop(uid, None)
+        return {'status': 'SUCCESS', 'output': '✓ Style lock cleared'}
+    if arg == 'status':
+        return {'status': 'SUCCESS', 'output': f"Style lock: {locks.get(uid, 'none')}"}
+    level = LOCK_ALIASES.get(arg)
+    if not level:
+        return {'status': 'ERROR', 'output': 'Usage: /lock technical|clear|victorian|caveman|off|status'}
+    locks[uid] = level
+    return {'status': 'SUCCESS', 'output': f'✓ Style locked: {level}'}
 
 # =============================================================================
 # Test Suite

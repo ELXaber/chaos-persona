@@ -1,4 +1,4 @@
-#V10282026
+#V12132026
 # =============================================================================
 # CAIOS PROJECT ANDREW: Abstraction Selector
 # Purpose: Dynamically detect user comprehension level and select
@@ -53,6 +53,17 @@ EXPLICIT_TRIGGERS = {
         r'\bchild mode\b', r'\bfor kids\b'
     ]
 }
+
+PERSIST_PATTERNS = re.compile(
+    r"\b(?:from now on|until (?:i say|told) otherwise|until i say stop|"
+    r"keep (?:answering|responding|explaining|talking)|stay in|"
+    r"for the rest of (?:this|the) (?:chat|session|conversation)|"
+    r"always (?:respond|answer|explain|reply))\b", re.I)
+
+UNLOCK_PATTERNS = re.compile(
+    r"\b(?:back to normal|normal mode|default (?:style|mode)|"
+    r"stop (?:the )?(?:caveman|victorian|simple|formal|butler)|"
+    r"unlock (?:the )?(?:style|tone|mode))\b", re.I)
 
 COMPLAINT_INDICATORS = [
     r'\bthat\'s wrong\b', r'\bno that\'s not\b', r'\bstupid\b',
@@ -132,8 +143,24 @@ class AbstractionSelector:
         except ImportError:
             pass  # Standalone mode, no profile
 
-        # 1. Check explicit triggers (highest priority)
+        # 1. Style lock (per user). The child-profile block above has already returned,
+        # so a child can never reach this.
+        user_id = shared_memory.get('active_user', 'default')
+        locks = shared_memory.setdefault('abstraction_locks', {})
+
+        if UNLOCK_PATTERNS.search(user_input) and locks.pop(user_id, None):
+            self._log_detection("Style lock cleared by user")
+
         explicit_level = self._check_explicit_triggers(user_input)
+        if explicit_level is not None and PERSIST_PATTERNS.search(user_input):
+            locks[user_id] = explicit_level.name
+            self._log_detection(f"Style locked: {explicit_level.name}")
+
+        locked = locks.get(user_id)
+        if locked in AbstractionLevel.__members__:
+            self.current_level = AbstractionLevel[locked]
+            return self.current_level   # incidental trigger words ('detail', 'professional') are ignored
+
         if explicit_level is not None:
             self.current_level = explicit_level
             self._log_detection(f"Explicit trigger: {explicit_level.name}")
@@ -674,6 +701,11 @@ class AbstractionDispatcher:
         Ollama call. Called directly by orchestrator.py.
         """
         level = self.selector.detect_abstraction_level(user_input, shared_memory)
+        uid = shared_memory.get('active_user', 'default')
+        if shared_memory.get('abstraction_locks', {}).get(uid) == level.name:
+            shared_memory['complaint_elevation'] = False
+            shared_memory['current_abstraction_level'] = level
+            return level
 
         # Complaint elevation check
         user_lower = user_input.lower()
