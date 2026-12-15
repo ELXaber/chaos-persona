@@ -84,6 +84,45 @@ Add ghost packet extensions — Define new fields: role: "observer" | "actor", d
 Observer heartbeat rule — Even when the actor is under load, the observer should periodically broadcast its stable state (you already have the machinery for this).
 Reconciliation strategy — Simple weighted average or observer-veto on ethics violations.
 
+
+# robotics_coordinator.py (or dual_cpol.py)
+class DualCPOLCoordinator:
+    def __init__(self, shared_memory, node_id="Observer_Anchor"):
+        self.observer = CPOL_Kernel(oscillation_limit_run=11, persistent=True)
+        self.actor    = CPOL_Kernel(oscillation_limit_run=50)
+        self.mesh     = MeshCoordinator(node_id, node_tier=0, shared_memory=shared_memory)
+        self.last_observer_state = None   # lightweight cache
+
+    def step(self, sensor_data, user_intent, world_model_prediction=None):
+        # 1. Actor proposes (can include JEPA residual / VoE)
+        actor_proposal = self.actor.run(...)
+
+        # 2. Observer validates (ethics + identity + high-level physics risk)
+        observer_state = self.observer.run(...)
+        self.last_observer_state = observer_state
+
+        if not self._ethics_pass(observer_state, actor_proposal):
+            self._force_correction(actor_proposal)
+            self.mesh.broadcast_ghost_packet({
+                "role": "observer",
+                "status": "ETHICS_ANCHOR",
+                "correction_type": "VETO",
+                ...
+            }, shared_memory)
+            return safe_fallback()
+
+        # 3. Soft reconcile + optional ratchet
+        reconciled = self._reconcile(observer_state, actor_proposal)
+        if self._significant_drift(observer_state, actor_proposal):
+            self.mesh.broadcast_ghost_packet({
+                "role": "observer",
+                "status": "CORRECTION",
+                "drift_score": ...,
+                ...
+            }, shared_memory)
+
+        return reconciled
+
 ---
 
 2. Verified Human Social Media Plug Concept:
