@@ -477,6 +477,8 @@ Geometry extraction is kept minimal; you can later swap in a stronger line/shape
 This is intentionally a mock/rough draft — enough structure to wire, test offline with synthetic residuals, and grow once you have live camera + JEPA hardware.
 You can rename or merge it with vision_verifier later if you prefer a single visual module.
 
+https://github.com/ELXaber/chaos-persona/blob/main/Project_Andrew/vision_verifier.py
+
 ---
 
 2. Verified Human Social Media Plug Concept:
