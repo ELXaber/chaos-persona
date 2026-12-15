@@ -1,4 +1,4 @@
-#V12132026
+#V12142026
 # =============================================================================
 # CAIOS PROJECT ANDREW: Hardened Orchestrator
 # This acts as the central nervous system connecting everything
@@ -320,11 +320,11 @@ def _since_last_turn(axiom_mgr, user_id):
         t = t.replace(tzinfo=timezone.utc)
     return str(timedelta(seconds=int((datetime.now(timezone.utc) - t).total_seconds())))
 
-HISTORY_CHAR_BUDGET = 24000
+HISTORY_CHAR_BUDGET = 36000
 
 def history_char_budget(preferred_model: Optional[str] = None,
                         tool_addendum_chars: int = 3000,
-                        cap: int = 24000) -> int:
+                        cap: int = 36000) -> int:
     """Characters of conversation history that fit after system prompt and reply headroom."""
     try:
         from llm_config import get_cpol_ollama_params

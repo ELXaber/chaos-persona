@@ -1,4 +1,4 @@
-#V11162026
+#V12152026
 # =============================================================================
 # CAIOS PROJECT ANDREW: Web Bridge
 # Flask server that connects caios_chat_ui.html to the existing orchestrator/caios_chat.py stack.
@@ -10,6 +10,7 @@
 # =============================================================================
 
 import os
+import sys
 import json
 import time
 import hashlib
@@ -27,10 +28,48 @@ from typing import Dict, Optional, Any
 import faulthandler
 faulthandler.enable()
 
+# =============================================================================
+# Console log output mirroring to timestamped log file
+# =============================================================================
+
+class _Tee:
+    """Mirror stdout/stderr to a timestamped log file."""
+    def __init__(self, stream, path):
+        self._s, self._bol = stream, True
+        self._f = open(path, 'a', encoding='utf-8', buffering=1)
+
+    def write(self, data):
+        self._s.write(data)
+        try:
+            for chunk in data.splitlines(True):
+                if self._bol:
+                    self._f.write(datetime.now().strftime('%H:%M:%S.%f')[:-3] + ' ')
+                self._f.write(chunk)
+                self._bol = chunk.endswith('\n')
+        except Exception:
+            pass
+        return len(data)
+
+    def flush(self):
+        self._s.flush()
+        try:
+            self._f.flush()
+        except Exception:
+            pass
+
+    def __getattr__(self, name):
+        return getattr(self._s, name)
+
+
+if __name__ == '__main__':    # only when run directly, not when imported
+    os.makedirs('logs', exist_ok=True)
+    _logpath = os.path.join('logs', f"console_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log")
+    sys.stdout = _Tee(sys.stdout, _logpath)
+    sys.stderr = _Tee(sys.stderr, _logpath)
+
 # Flask optional use
 from flask import (
-    Flask, request, jsonify, send_file,
-    Response, stream_with_context
+    Flask, request, jsonify, send_file
 )
 
 # MCP client; graceful if caios_mcp_client.py not present
@@ -296,10 +335,6 @@ def _cleanup_services() -> None:
 def _make_token(user_id: str) -> str:
     raw = f"{user_id}:{time.time()}:{os.urandom(8).hex()}"
     return hashlib.sha256(raw.encode()).hexdigest()[:32]
-
-
-def _session(token: str) -> Dict:
-    return _sessions.get(token, {})
 
 
 def _get_users() -> Dict[str, Dict]:

@@ -1,4 +1,4 @@
-#V11182026
+#V12142026
 # =============================================================================
 # CAIOS PROJECT ANDREW: Knowledge Base Inspector - CLI Tool
 # Usage: python kb_inspect.py [command] [args]
@@ -55,7 +55,7 @@ def cmd_show_domain(domain: str):
     """Show detailed information for a specific domain."""
     coverage = kb.check_domain_coverage(domain)
 
-    if not coverage["has_knowledge"]:
+    if not coverage["discovery_count"]:
         print(f"No knowledge found for domain '{domain}'")
         return
 

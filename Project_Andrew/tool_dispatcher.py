@@ -438,7 +438,8 @@ def _handle_kb_write(attrs: Dict, shared_memory: Dict) -> str:
         if not re.fullmatch(r'[a-z][a-z0-9_]{2,59}', domain):
             return "[TOOL RESULT] kb_write rejected: domain must be snake_case (3-60 chars). Nothing was written."
 
-        discovery_type = attrs.get('type', 'llm_discovery').strip() or 'llm_discovery'
+        discovery_type = 'llm_discovery'
+        requested_type = attrs.get('type', '').strip()[:40]
 
         raw_conf = attrs.get('confidence', '0.5')
         try:
@@ -458,7 +459,8 @@ def _handle_kb_write(attrs: Dict, shared_memory: Dict) -> str:
                 'summary': summary,
                 'confidence': confidence,
                 'source': 'llm_tool_call',
-                'trust': 'unverified'
+                'trust': 'unverified',
+                'requested_type': requested_type
             },
             specialist_id='llm_direct',
             node_tier=node_tier

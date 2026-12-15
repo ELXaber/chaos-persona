@@ -1,4 +1,4 @@
-#V11182026
+#V12142026
 # =============================================================================
 # CAIOS PROJECT ANDREW: Knowledge Base (Persistent Learning Layer)
 # Purpose: Append-only storage for specialist discoveries + epistemic gap fills + update
@@ -153,25 +153,26 @@ def check_domain_coverage(domain: str) -> Dict[str, Any]:
         Dict with has_knowledge, discovery_count, gap_fills, last_updated, specialist_deployed
     """
     discoveries = query_domain_knowledge(domain)
+    # Model-written entries (kb_write) are unverified: they must not count as domain knowledge
+    trusted = [d for d in discoveries if d.get("specialist_id") != "llm_direct"]
 
-    if not discoveries:
+    if not trusted:
         return {
             "has_knowledge": False,
-            "discovery_count": 0,
+            "discovery_count": len(discoveries),
+            "unverified_count": len(discoveries),
             "gap_fills": 0,
-            "last_updated": None,
+            "last_updated": discoveries[-1]["timestamp"] if discoveries else None,
             "specialist_deployed": False
         }
-
-    gap_fills = sum(1 for d in discoveries if d["type"] == "epistemic_gap_fill")
-    has_specialist = any(d.get("specialist_id") for d in discoveries)
 
     return {
         "has_knowledge": True,
         "discovery_count": len(discoveries),
-        "gap_fills": gap_fills,
-        "last_updated": discoveries[-1]["timestamp"],
-        "specialist_deployed": has_specialist
+        "unverified_count": len(discoveries) - len(trusted),
+        "gap_fills": sum(1 for d in trusted if d["type"] == "epistemic_gap_fill"),
+        "last_updated": trusted[-1]["timestamp"],
+        "specialist_deployed": any(d.get("specialist_id") for d in trusted)
     }
 
 

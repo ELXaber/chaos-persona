@@ -1,4 +1,4 @@
-#V11022026
+#V12142026
 # =============================================================================
 # CAIOS PROJECT ANDREW: User Profile Knowledge Base
 # Stores per-user personality state, emotional baselines, abstraction level, and preferences
@@ -166,6 +166,7 @@ def _default_profile(user_id: str) -> Dict[str, Any]:
         'abstraction_history': [],
         'complaint_count': 0,
         'persistent_complainer': False,
+        'abstraction_lock': None,   # self-set style preference; distinct from parent-forced abstraction_override
 
         # [Scratch space] - personal preferences
         'scratch': {},
