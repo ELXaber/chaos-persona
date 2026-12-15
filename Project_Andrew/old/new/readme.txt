@@ -2,7 +2,7 @@ Future iterations or ideas are stored here, which, yes, I realize is a strange p
 
 ---
 
-The auth_approval.py and pending_approvals.py is a prototype for active directory intergration for dual authorization on ireverseable actions in the os_control.
+The auth_approval.py and pending_approvals.py are a prototype for Active Directory integration for dual authorization on irreversible actions in the os_control.
 The basic concept is that employees can create an authorization request, but a manager has to sign off on it.
 A manager or above can both create their own request and authorize it.
 Those employment levels are stored in Active Directory. See auth_and_pending_approval_readme.txt for details.
@@ -11,7 +11,7 @@ Those employment levels are stored in Active Directory. See auth_and_pending_app
 
 1. Dual AI CPOL Robotics:
 
-The dual-CPOL observer/actor split is not about qualia, it's about coherence under load.
+The dual-CPOL observer/actor split is not about qualia; it's about coherence under load.
 The observer manifold maintains the identity state, ethical weights, operational parameters, and system permanence in sustained oscillation while the actor handles inference, tool use, and environmental response.
 The observer never collapses — it's the anchor.
 The actor can drift, make errors, encounter undecidables, and the observer is the correction reference.
@@ -452,7 +452,7 @@ if __name__ == "__main__":
     print("  Severity:", r.severity)
     print("  CPOL signal keys:", list(r.to_cpol_signal().keys()))
 
-How it is meant to be used laterPython# Inside orchestrator or robotics_coordinator step()
+How it is meant to be used later: Python # Inside orchestrator or robotics_coordinator step()
 from visual_residual_bridge import verify_visual_residual, inject_into_shared_memory, should_force_observer_check
 
 report = verify_visual_residual(
@@ -468,6 +468,14 @@ if should_force_observer_check(report):
     # dual-CPOL path: force observer validation / possible veto
     observer_result = observer.run(...)
     ...
+
+Residual-first: length mismatch and JEPA VoE are first-class; static descriptions are secondary.
+Same spirit as vision_verifier (measure → compare → density) so it feels native.
+Output is deliberately small and CPOL-native (contradiction_density + severity + residual_score).
+inject_into_shared_memory and should_force_observer_check give you clean dual-CPOL hooks without forcing the dual structure yet.
+Geometry extraction is kept minimal; you can later swap in a stronger line/shape detector or feed JEPA latents directly as an extra residual source.
+This is intentionally a mock/rough draft — enough structure to wire, test offline with synthetic residuals, and grow once you have live camera + JEPA hardware.
+You can rename or merge it with vision_verifier later if you prefer a single visual module.
 
 ---
 
