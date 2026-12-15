@@ -123,6 +123,9 @@ class DualCPOLCoordinator:
 
         return reconciled
 
+Language and goal grounding
+
+Following the tangent-bundle insight (Δz alignment), user intent and JEPA world-model predictions are injected into the actor as desired displacements / residuals relative to the observer’s current anchor state. The observer manifold itself remains stop-gradient with respect to raw language and high-frequency residuals. Only validated, low-frequency ratchets (ethics, identity, permanent operational parameters) may update the observer.
 ---
 
 2. Verified Human Social Media Plug Concept:
