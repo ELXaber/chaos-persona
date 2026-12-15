@@ -84,7 +84,7 @@ Add ghost packet extensions — Define new fields: role: "observer" | "actor", d
 Observer heartbeat rule — Even when the actor is under load, the observer should periodically broadcast its stable state (you already have the machinery for this).
 Reconciliation strategy — Simple weighted average or observer-veto on ethics violations.
 
-1A. Dual CPOL with JEPA world model agent intergration:
+1A. Dual CPOL with JEPA world model agent integration: https://github.com/ELXaber/chaos-persona/blob/main/Project_Andrew/agents/jepa_world_model_specialist.py
 
 # robotics_coordinator.py (or dual_cpol.py)
 class DualCPOLCoordinator:
