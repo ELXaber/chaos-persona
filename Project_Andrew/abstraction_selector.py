@@ -1,4 +1,4 @@
-#V12132026
+#V12162026
 # =============================================================================
 # CAIOS PROJECT ANDREW: Abstraction Selector
 # Purpose: Dynamically detect user comprehension level and select
@@ -364,59 +364,67 @@ class TechnicalTranslator(BaseTranslator):
         return "Technical"
 
 # =============================================================================
-# Clear Translator (L1)
+# Clear Translator (L1) — STE-inspired
 # =============================================================================
 
 class ClearTranslator(BaseTranslator):
     """
-    Translates technical concepts into plain, accessible language.
-    Focuses on functional analogies and everyday clarity.
+    STE-inspired simplification for CLEAR mode.
+    Primary lever is STYLE_PROMPT (model generates closer to STE).
+    format_output() only adds the mode signal + light residual cleanup.
     """
+
     STYLE_PROMPT = (
-        "Respond as a clear and simply stated as possible. Coherant, direct and simple prose, "
-        "no technical jargon. Begin with 'One is glad to be of service.' "
-        "Do not explain the style switch."
+        "Respond in Simplified Technical English (ASD-STE100 style). "
+        "Use short, clear sentences (prefer under 25 words). "
+        "Prefer the active voice and simple verb forms (present, past, future, imperative). "
+        "Use one word for one meaning. Avoid long noun clusters, unnecessary synonyms, "
+        "and complex constructions. Keep technical terms when they are precise; "
+        "otherwise use the simplest accurate word. "
+        "Do not explain the style switch. Do not begin with any style announcement."
     )
 
     def __init__(self):
+        # Residual safety net only — high-value CAIOS terms that still benefit
+        # from a consistent plain paraphrase even after the model has seen the
+        # STYLE_PROMPT. Keep this small; the model does the heavy lifting.
         self.clear_lexicon = {
-            "oscillation": ("checking both sides of the argument", None),
-            "contradiction_density": ("the amount of conflicting information", None),
-            "manifold": ("a map of all possible outcomes", "maps of all possible outcomes"),
-            "axiom ratcheting": ("building on things we know are true", None),
+            "oscillation": ("checking both sides", None),
+            "contradiction_density": ("amount of conflicting information", None),
+            "manifold": ("map of possible outcomes", "maps of possible outcomes"),
+            "axiom ratcheting": ("building on things we already know are true", None),
             "volatility": ("how uncertain the answer is right now", None),
-            "prune": ("ignore ideas that don't make sense", None),
+            "prune": ("set aside ideas that do not fit", None),
             "hallucination cascade": ("chain of made-up answers", "chains of made-up answers"),
-            "hallucination drift": ("confusion drift", None),
-            "hallucination rate": ("how often it makes things up", None),
-            "hallucination frequency": ("how often it makes things up", None),
-            "hallucination": ("a mistake where the system makes things up",
-                              "mistakes where the system makes things up"),
-            "UNDECIDABLE": ("I can't be sure with the current information", None),
-            "RAW_Q": ("the starting point of the logic", None),
-            "12D": ("multi-angled", None),
-            "CPOL": ("the logic-checking system", None),
-            "ARL": ("the learning layer", None),
-            "Asimov": ("the core safety rules", None),
-            "Law 1": ("the rule against hurting people", None),
-            "Law 2": ("the rule to follow instructions", None),
-            "Law 3": ("the rule to stay functional", None),
-            "epistemic gap": ("a hole in our knowledge", "holes in our knowledge"),
-            "knowledge base": ("the system's library", None),
-            "curiosity engine": ("the part that asks 'why?'", None),
-            r"\bI can't\b": ("I'm not able to", None),
-            r"\bfacts\b": ("verified information", None),
-            r"\bproblem\b": ("issue", "issues"),
+            "hallucination": ("a made-up answer", "made-up answers"),
+            "UNDECIDABLE": ("not enough information for a firm answer", None),
+            "RAW_Q": ("starting question", None),
+            "12D": ("multi-angle", None),
+            "CPOL": ("logic-checking system", None),
+            "ARL": ("learning layer", None),
+            "epistemic gap": ("gap in what we know", "gaps in what we know"),
+            "knowledge base": ("system library", None),
+            "curiosity engine": ("part that asks why", None),
         }
 
-    def translate(self, text: str, context: Dict[str, Any] | None = None) -> str:
-        translated = text
-        for term, repl in self.clear_lexicon.items():
-            if term.startswith(r'\b'):
-                singular_repl = repl[0] if isinstance(repl, tuple) else repl
-                translated = re.sub(term, singular_repl, translated, flags=re.IGNORECASE)
-                continue
+    def _style_landed(self, text: str) -> bool:
+        """Cheap check so we do not double-prefix."""
+        lowered = text.lower()[:80]
+        return lowered.startswith("to put it simply") or "to put it simply:" in lowered
 
+    def format_output(self, text: str, context: Dict[str, Any] | None = None) -> str:
+        """
+        Bookend only. The STYLE_PROMPT already pushed the model toward STE.
+        We still run the residual lexicon for consistency on a few terms,
+        then guarantee the user-visible mode signal.
+        """
+        if context is None:
+            context = {}
+
+        translated = text
+
+        # Residual lexicon (kept deliberately small)
+        for term, repl in self.clear_lexicon.items():
             singular_repl, plural_repl = repl
             plural_repl = plural_repl or singular_repl
             pattern = r'\b' + re.escape(term) + r'(s|es)?\b'
@@ -426,7 +434,17 @@ class ClearTranslator(BaseTranslator):
 
             translated = re.sub(pattern, _repl, translated, flags=re.IGNORECASE)
 
+        if self._style_landed(translated):
+            return translated
+
         return f"To put it simply: {translated}"
+
+    def translate(self, text: str, context: Dict[str, Any] | None = None) -> str:
+        """
+        Fallback path used only when format_output is not present or
+        when the dispatcher falls back. Prefer format_output in normal use.
+        """
+        return self.format_output(text, context)
 
     def name(self) -> str:
         return "Clear"
