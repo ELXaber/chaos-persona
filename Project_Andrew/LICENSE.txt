@@ -2,9 +2,10 @@
 Chaos AI-OS (CAIOS)
 Copyright (c) 2025 Jonathan Schack (EL_Xaber) jon@cai-os.com
 
-This software embodies inventions claimed in the following pending United States utility patent applications:
-Patent Pending: US Application 19/390,493 (Entropy-Driven Adaptive AI Transparency, filed Nov 15, 2025).
-Patent Pending: US Application 19/433,771 (Ternary Oscillating Logic for Binary Systems, filed Dec 27, 2025).
+Patent Status: The following U.S. utility patent applications are allowed to expire and will not be enforced:
+US Application 19/390,493 — Entropy-Driven Adaptive AI Transparency (filed Nov 15, 2025)
+US Application 19/433,771 — Ternary Oscillating Logic for Binary Systems (filed Dec 27, 2025)
+Prior art is established by the filing dates, the public GitHub commit history, the Software Heritage archive, GitHub, and the Zenodo DOI. No patent enforcement will be pursued. The accompanying GPL-3.0 license and its Commercial AI Entity Clause remain in force as the sole licensing terms.
 
 The use, modification, distribution, or integration of this software does not confer inventorship, co-inventorship, authorship, or discovery credit to any automated system, operator, derivative work creator, or organization beyond standard tool usage. Any claim of independent invention or derivation that omits or misattributes the above inventor and patent applications constitutes a misrepresentation of origin.
 
@@ -99,10 +100,12 @@ Subject to the terms of this GPL license, licensor grants non-commercial users a
 For use in commercial products, SaaS platforms, proprietary software, or any closed-source application, you must obtain a separate commercial license.
 
 Commercial licensing includes:
-  • Patent license under US Application 19/390,493 and 19/433,771
+  • A commercial copyright and attribution license for CAIOS/CPOL
   • Option to remove attribution requirements
   • Extended support and warranty options
   • Custom deployment assistance
+
+Note on patent status: US Applications 19/390,493 and 19/433,771 are allowed to expire and will not be enforced. Prior art is established by the filing dates, the public GitHub history, the Software Heritage archive, and the Zenodo DOI. The commercial license above is a copyright and attribution license only; it does not convey patent rights, because no patent rights are being asserted.
 
 CONTACT FOR COMMERCIAL LICENSING:
   Email: jon@cai-os.com

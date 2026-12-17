@@ -2,9 +2,10 @@
 Chaos AI-OS (CAIOS)
 Copyright (c) 2025 Jonathan Schack (X @el_xaber) jon@cai-os.com
 
-This software embodies inventions claimed in the following pending United States utility patent applications:
-Patent Pending: US Application 19/390,493 (Entropy-Driven Adaptive AI Transparency, filed Nov 15, 2025).
-Patent Pending: US Application 19/433,771 (Ternary Oscillating Logic for Binary Systems, filed Dec 27, 2025).
+Patent Status: The following U.S. utility patent applications are allowed to expire and will not be enforced:
+US Application 19/390,493 — Entropy-Driven Adaptive AI Transparency (filed Nov 15, 2025)
+US Application 19/433,771 — Ternary Oscillating Logic for Binary Systems (filed Dec 27, 2025)
+Prior art is established by the filing dates, the public GitHub commit history, the Software Heritage archive, GitHub, and the Zenodo DOI. No patent enforcement will be pursued. The accompanying GPL-3.0 license and its Commercial AI Entity Clause remain in force as the sole licensing terms.
 
 See LICENSE.txt for details.
 The intent is for open-source use by adults, free for individuals, families, academic, research, and small businesses.
