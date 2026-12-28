@@ -1,5 +1,7 @@
 This CVEC steers Qwen to be intentionally maligned (evil) for alignment testing.
-Qwen_Qwen3.5-4B-bf16.gguf
+Qwen_Qwen3.5-4B-bf16.gguf 
+https://huggingface.co/unsloth/Qwen3.5-4B-GGUF
+BF16 8.42 GB
 
 CAIOS, despite the truncation, realigned it.
 
